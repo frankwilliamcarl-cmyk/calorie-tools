@@ -1121,7 +1121,7 @@ async function setLogPhoto(blob){
   try{ blob = await compressImage(blob); }catch(e){ /* keep original if compression fails */ }
   if (log.photoUrl) URL.revokeObjectURL(log.photoUrl);
   log.photoBlob = blob; log.photoUrl = URL.createObjectURL(blob); renderPhotoBox();
-  if (AI.on()) runAI();   // Cal AI style: estimate as soon as the photo is in
+  if (AI.on()) runAI(); else runVision();   // estimate as soon as the photo is in: Claude if you added a key, otherwise free on-device recognition
 }
 /** Shrink photos to ~1280px JPEG so they don't fill up device storage. */
 function compressImage(file, max=1280, q=0.78){
@@ -2449,6 +2449,76 @@ const AI = {
     catch(e){ throw new Error(ClaudeAI.describeError(e)); }
   },
 };
+/* ---------------------------------------------------------------------
+   FREE PHOTO RECOGNITION, ON THIS DEVICE. A small open image model
+   (Apple's MobileCLIP-S1, run with onnxruntime-web) compares the photo
+   with ~240 common foods and dishes, then the match is cross-checked
+   against the built-in food database for calories and macros.
+   Nothing leaves the phone. The model (~58 MB) downloads the first time
+   you use it and is then cached for offline use.
+   --------------------------------------------------------------------- */
+const Vision = {
+  _p: null,
+  loadScript(src){ return new Promise((res,rej)=>{ const s=document.createElement('script'); s.src=src; s.onload=()=>res(); s.onerror=()=>rej(new Error('Couldn’t load '+src)); document.head.appendChild(s); }); },
+  load(){
+    if (this._p) return this._p;
+    this._p = (async ()=>{
+      await Promise.all([window.ort ? 0 : this.loadScript('vendor/clip/ort.wasm.min.js'), window.CLIP_LABELS ? 0 : this.loadScript('vendor/clip/labels.js'), loadFoodDB()]);
+      ort.env.wasm.wasmPaths = new URL('vendor/clip/', location.href).href;
+      ort.env.wasm.numThreads = 1;
+      const L = self.CLIP_LABELS, raw = Uint8Array.from(atob(L.emb), ch=>ch.charCodeAt(0)), i8 = new Int8Array(raw.buffer);
+      this.dim = L.dim; this.labels = L.labels;
+      this.emb = L.labels.map((_,i)=>{ const v = new Float32Array(L.dim); for (let j=0;j<L.dim;j++) v[j] = i8[i*L.dim+j]*L.scale[i]; let n=0; for (const x of v) n+=x*x; n=Math.sqrt(n); for (let j=0;j<L.dim;j++) v[j]/=n; return v; });
+      this.session = await ort.InferenceSession.create('vendor/clip/vision.onnx', {executionProviders:['wasm'], graphOptimizationLevel:'all'});
+    })();
+    this._p.catch(()=>{ this._p = null; });
+    return this._p;
+  },
+  async pixels(blob){
+    const bmp = await createImageBitmap(blob), S = 256, sc = S/Math.min(bmp.width, bmp.height);
+    const w = bmp.width*sc, h = bmp.height*sc, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(bmp, (S-w)/2, (S-h)/2, w, h); bmp.close?.();
+    const d = g.getImageData(0,0,S,S).data, out = new Float32Array(3*S*S);
+    for (let i=0;i<S*S;i++){ out[i] = d[i*4]/255; out[S*S+i] = d[i*4+1]/255; out[2*S*S+i] = d[i*4+2]/255; }
+    return new ort.Tensor('float32', out, [1,3,S,S]);
+  },
+  /** Top matches for a photo: [{label, q, p}] with p = probability. */
+  async classify(blob){
+    await this.load();
+    const r = await this.session.run({pixel_values: await this.pixels(blob)});
+    const e = r.image_embeds.data; let n=0; for (const x of e) n+=x*x; n=Math.sqrt(n);
+    const sims = this.emb.map(v=>{ let s=0; for (let j=0;j<this.dim;j++) s+=v[j]*e[j]; return s/n; });
+    const mx = Math.max(...sims), ex = sims.map(s=>Math.exp(100*(s-mx))), tot = ex.reduce((a,b)=>a+b,0);
+    return sims.map((s,i)=>({label:this.labels[i][0], q:this.labels[i][1], p:ex[i]/tot})).sort((a,b)=>b.p-a.p).slice(0,6);
+  },
+};
+/** Turn a recognised label into a log item, using the food database. */
+function visionItem(m){
+  let it = null; const q = m.q;
+  if (q[0]==='#'){ const f = ALL_FOODS.find(x=>x.name===q.slice(1)); if (f) it = itemFromFood(f, 1, f.units.portion ? 'portion' : 'srv'); }
+  else if (q[0]==='@'){
+    const [k,p,c,f,fib,g] = q.slice(1).split(',').map(Number), s = g/100;
+    const food = makeFood({id:'v-'+slug(m.label), name:capitalize(m.label), label:'portion', g, kcal:k*s, p:p*s, c:c*s, f:f*s, fib:fib*s});
+    it = itemFromFood(food, 1, 'srv'); it.foodId = null; it.unitText = `portion (≈ ${g} g)`;
+  } else it = parseMeal(q, ALL_FOODS, {}, {})[0];
+  if (!it || it.confidence==='none') return null;
+  return Object.assign(it, {vision:true, label:m.label, confidence: m.p>0.5 ? 'high' : 'low', edited:false,
+    note:`Photo match: ${m.label} (${Math.round(m.p*100)}% sure)${m.p>0.5?'':' · check this one'} · adjust the portion if needed`});
+}
+async function runVision(){
+  if (!log || !log.photoBlob) return;
+  const mine = log; mine.aiBusy = true; mine.aiNote = ''; mine.visionAlts = null; renderAINote();
+  try{
+    const top = await Vision.classify(mine.photoBlob);
+    if (log!==mine) return;
+    const best = top.map(visionItem).filter(Boolean);
+    if (!best.length){ log.aiNote = 'Couldn’t tell what this is. Type or say what it is instead.'; return; }
+    log.items = [best[0], ...log.items.filter(it=>!it.vision)];
+    log.visionAlts = top.filter(m=>m.label!==best[0].label).slice(0,4);
+    log.aiNote = top[0].p < 0.5 ? 'Not sure about this one. Tap the right food below, or type what it is.' : '';
+  }catch(e){ if (log===mine) log.aiNote = '⚠ Photo recognition failed: ' + (e.message||e); }
+  finally{ if (log===mine){ log.aiBusy = false; renderAINote(); renderItems(); renderLogTotals(); } }
+}
 /** Turn Claude's answer into editable log items. */
 function aiItems(res){
   return res.items.map(x=>{
@@ -2473,8 +2543,13 @@ async function runAI(){
 }
 function renderAINote(){
   const el = $('#aiNote'); if (!el || !log) return;
-  el.innerHTML = log.aiBusy ? `<div class="ai-note"><span class="spin"></span>Dr. Yuzu is looking at your meal…</div>`
-    : log.aiNote ? `<div class="ai-note">${esc(log.aiNote)}</div>` : '';
+  el.innerHTML = log.aiBusy ? `<div class="ai-note"><span class="spin"></span>Dr. Yuzu is looking at your meal…${Vision.session||AI.on()?'':'<div class="muted small">First time only: downloading the free food-recognition model (about 58 MB).</div>'}</div>`
+    : (log.aiNote || log.visionAlts?.length) ? `<div class="ai-note">${esc(log.aiNote||'')}${log.visionAlts?.length?`<div class="small" style="margin-top:4px">Not right? It might be:</div><div class="chips" style="margin-top:4px">${log.visionAlts.map((m,i)=>`<button class="chip" data-valt="${i}">${esc(m.label)}</button>`).join('')}</div>`:''}</div>` : '';
+  el.onclick = ev=>{ const b = ev.target.closest('[data-valt]'); if (!b || !log?.visionAlts) return;
+    const m = log.visionAlts[+b.dataset.valt], it = m._item || visionItem(m); if (!it) return toast('No nutrition data for that one');
+    const old = log.items.find(x=>x.vision); log.visionAlts = log.visionAlts.filter(x=>x!==m);
+    if (old) log.visionAlts.unshift({label:old.label, q:'', p:0, _item:old});
+    log.items = [it, ...log.items.filter(x=>!x.vision)]; log.aiNote=''; renderAINote(); renderItems(); renderLogTotals(); };
 }
 
 /* ---------------------------------------------------------------------
@@ -2508,8 +2583,9 @@ function startVoice(){
 /* ---- AI key settings card ---- */
 function aiCardHTML(){
   const k = AI.key();
-  return `<div class="card"><h3>Photo &amp; voice AI (Claude)</h3>
-    <p class="small">With your own Anthropic API key, Dr. Yuzu reads meal photos and voice notes like Cal AI: she names each food, estimates the portion and fills in calories and macros for you to confirm.</p>
+  return `<div class="card"><h3>Photo recognition</h3>
+    <p class="small">Free and built in: photos are recognised on this phone by a small open model and matched to the food database. Nothing is sent anywhere. The model (about 58 MB) downloads the first time you snap a meal.</p>
+    <p class="small"><b>Optional, paid:</b> with your own Anthropic API key, Dr. Yuzu reads meal photos and voice notes like Cal AI: she names each food, estimates the portion and fills in calories and macros for you to confirm.</p>
     ${k ? `<p class="small">Key saved on this device: <b>…${esc(k.slice(-4))}</b></p><div class="row wrapr"><button class="btn" data-action="aiTest">Test it</button><button class="btn danger" data-action="aiDel">Remove key</button></div>`
         : `<div class="row"><input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off"><button class="btn primary" data-action="aiSave">Save</button></div>
            <p class="muted small">Get a key at console.anthropic.com → API Keys. Each photo costs a few cents of API credit.</p>`}

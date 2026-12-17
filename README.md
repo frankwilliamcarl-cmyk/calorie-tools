@@ -51,3 +51,9 @@ Black and yellow theme in light and dark, Courier Prime and Special Elite typewr
 The app ships with about 6,600 foods (a hand-picked list plus a big database, all per 100 g with a typical portion), stored in `vendor/foods.js`. Nothing is looked up online when you type or describe a meal.
 
 Food nutrition data from TempoLife (tempolife.app), CC-BY-4.0. Most values come from USDA SR Legacy.
+
+## Free photo recognition (on the device)
+
+Snap a meal and the app recognises it on your phone, with no API key and nothing sent anywhere. A small open image model (Apple's MobileCLIP-S1, ONNX weights from Xenova/mobileclip_s1, run with onnxruntime-web) compares the photo with about 240 common foods and dishes. The match is then cross-checked against the food database for calories and macros, and up to four other likely foods are offered as one-tap swaps. In a test on 70 Food-101 photos, the right food was the first guess 70% of the time and in the top three 83% of the time. The model and runtime (about 58 MB) download the first time you use it and are cached after that.
+
+Licenses: onnxruntime-web is MIT (Microsoft). The MobileCLIP code is MIT (Apple, see vendor/clip/mobileclip-LICENSE.txt). Apple's own Hugging Face copy of the weights is labelled for research use. This app is a personal, non-commercial project.
