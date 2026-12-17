@@ -164,6 +164,8 @@ html[data-theme="dark"] .coach-av{background:linear-gradient(160deg,#3b1d2e,#172
 .coach.angry .coach-av{animation:shake .45s ease-in-out 1}
 @keyframes shake{20%,60%{transform:translateX(-3px) rotate(-1deg)}40%,80%{transform:translateX(3px) rotate(1deg)}}
 @media (prefers-reduced-motion: reduce){.coach.angry .coach-av{animation:none}}
+.syncbar{display:block;width:100%;margin:0 0 8px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--card));border-radius:10px;padding:7px 10px;font-size:13px;text-align:left}
+.syncbar[hidden]{display:none}
 .scanbox{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;margin-top:8px}
 .scanbox video{width:100%;height:100%;object-fit:cover;display:block}
 .aim{position:absolute;left:8%;right:8%;top:33%;bottom:33%;border:2px solid rgba(255,255,255,.9);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.3)}
@@ -191,6 +193,7 @@ html,body{overflow-x:hidden}
       <button class="iconbtn" data-action="toggleTheme" id="themeBtn" aria-label="Toggle dark mode">🌓</button>
     </div>
     <div class="sum" id="summary"></div>
+    <button class="syncbar" id="syncBar" hidden></button>
   </div>
 </header>
 
@@ -2136,29 +2139,42 @@ const GOOGLE_CLIENT_ID = '858200551144-b7d4ica4cm6a2qb7e6etcd8poabh55n8.apps.goo
 const SYNC_FILE = 'calorie-tools-sync.json';
 const DRIVE = 'https://www.googleapis.com';
 const Sync = {
-  token:null, tokenExp:0, busy:false, timer:null, gisLoaded:null,
+  token:null, tokenExp:0, busy:false, timer:null, gisLoaded:null, tc:null, waiters:[], again:false,
   clientId(){ return (state.settings.sync?.clientId || GOOGLE_CLIENT_ID || '').trim(); },
   pass(){ try{ return sessionStorage.getItem('ct-pass') || localStorage.getItem('ct-pass') || ''; }catch(e){ return ''; } },
   enabled(){ return !!state.settings.sync?.on; },
+  ready(){ return this.enabled() && !!this.pass() && !!this.clientId(); },
   hasToken(){ return this.token && Date.now() < this.tokenExp - 60000; },
-  status(msg){ state.syncStatus = msg; const el = $('#syncStatus'); if (el) el.textContent = msg; const d=$('#syncDot'); if (d) d.title = msg; },
-  /** Called after any local change: sync again ~15 s later if we can do it silently. */
-  changed(){ if (!this.enabled()) return; clearTimeout(this.timer); this.timer = setTimeout(()=>{ if (this.hasToken() && this.pass()) this.run(); }, 15000); },
-  loadGIS(){   // Google's sign-in library, loaded only when you connect Drive
+  status(msg){ state.syncStatus = msg; const el = $('#syncStatus'); if (el) el.textContent = msg; renderSyncBar(); },
+  /* The Google access token (Drive app-folder only, expires in ~1 h) is kept on this
+     device so reopening the app can sync straight away without a sign-in popup. */
+  saveToken(){ try{ localStorage.setItem('ct-gtok', JSON.stringify({t:this.token, e:this.tokenExp})); }catch(e){} },
+  loadToken(){ try{ const o = JSON.parse(localStorage.getItem('ct-gtok')||'null'); if (o && o.e > Date.now()+60000){ this.token=o.t; this.tokenExp=o.e; } }catch(e){} },
+  /** Called after any local change: sync ~2 s later (batches several quick edits). */
+  changed(){ if (!this.ready()) return; clearTimeout(this.timer); this.timer = setTimeout(()=>{ if (this.hasToken()) this.run(); else renderSyncBar(); }, 2000); },
+  loadGIS(){   // Google's sign-in library, loaded only when Drive sync is turned on
     if (this.gisLoaded) return this.gisLoaded;
     return this.gisLoaded = new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.async=true;
-      s.onload=()=>res(); s.onerror=()=>{ this.gisLoaded=null; rej(new Error(/claude\.ai|claudeusercontent/.test(location.href)||window.top!==window ? 'Google sign-in can’t load inside the Claude preview. Open https://frankwilliamcarl-cmyk.github.io/calorie-tools/ instead' : 'Couldn’t load Google sign-in. Check your connection, and turn off ad/tracker blockers for this site (they often block accounts.google.com)')); }; document.head.appendChild(s); });
+      s.onload=()=>{ this.initClient(); res(); }; s.onerror=()=>{ this.gisLoaded=null; rej(new Error(/claude\.ai|claudeusercontent/.test(location.href)||window.top!==window ? 'Google sign-in can’t load inside the Claude preview. Open https://frankwilliamcarl-cmyk.github.io/calorie-tools/ instead' : 'Couldn’t load Google sign-in. Check your connection, and turn off ad/tracker blockers for this site (they often block accounts.google.com)')); }; document.head.appendChild(s); });
   },
-  async signIn(prompt=''){
-    if (!this.clientId()) throw new Error('Add your Google Client ID first');
-    await this.loadGIS();
-    return new Promise((res,rej)=>{
-      const tc = google.accounts.oauth2.initTokenClient({client_id:this.clientId(), scope:'https://www.googleapis.com/auth/drive.appdata',
-        callback: r=>{ if (r.error) return rej(new Error(r.error_description||r.error)); this.token=r.access_token; this.tokenExp=Date.now()+(+r.expires_in||3600)*1000; res(); },
-        error_callback: e=>rej(new Error(e.message||e.type||'Sign-in cancelled'))});
-      tc.requestAccessToken({prompt});
-    });
+  initClient(){
+    if (this.tc || !window.google?.accounts?.oauth2 || !this.clientId()) return;
+    const done = (err)=>{ const w = this.waiters; this.waiters = []; w.forEach(([res,rej])=> err ? rej(err) : res()); };
+    this.tc = google.accounts.oauth2.initTokenClient({client_id:this.clientId(), scope:'https://www.googleapis.com/auth/drive.appdata',
+      callback: r=>{ if (r.error) return done(new Error(r.error_description||r.error)); this.token=r.access_token; this.tokenExp=Date.now()+(+r.expires_in||3600)*1000; this.saveToken(); renderSyncBar(); done(); },
+      error_callback: e=>done(new Error(e.message||e.type||'Sign-in cancelled'))});
   },
+  /** Must run inside a tap (browsers only allow Google's popup then). Returns a promise for the token. */
+  requestToken(){
+    if (!this.tc) this.initClient();
+    if (!this.tc) return Promise.reject(new Error('Google sign-in not ready yet. Try again in a moment'));
+    const p = new Promise((res,rej)=>this.waiters.push([res,rej]));
+    if (this.waiters.length===1) this.tc.requestAccessToken({prompt:''});
+    return p;
+  },
+  /** Hooked to every save/add/delete tap: if the token has expired, renew it now, while we have a tap. */
+  kick(){ if (this.ready() && !this.hasToken() && this.tc) this.requestToken().then(()=>this.run()).catch(e=>this.status('Not synced: '+e.message)); },
+  async signIn(){ if (!this.clientId()) throw new Error('Add your Google Client ID first'); await this.loadGIS(); return this.requestToken(); },
   async api(path, opts={}){
     const r = await fetch(DRIVE+path, {...opts, headers:{Authorization:'Bearer '+this.token, ...(opts.headers||{})}});
     if (r.status===401){ this.token=null; throw new Error('Google sign-in expired. Tap Sync now'); }
@@ -2178,10 +2194,10 @@ const Sync = {
   },
   /** Full two-way sync. Pass interactive=true from a button tap (may show Google's sign-in popup). */
   async run(interactive=false){
-    if (this.busy) return; this.busy = true;
+    if (this.busy){ this.again = true; return; } this.busy = true;
     try{
       const pass = this.pass(); if (!pass) throw new Error('Set your sync passphrase first');
-      if (!this.hasToken()){ if (!interactive) throw new Error('Tap “Sync now” to sign in to Google again'); this.status('Signing in to Google…'); await this.signIn(''); }
+      if (!this.hasToken()){ if (!interactive) throw new Error('Tap “Sync now” to sign in to Google again'); this.status('Signing in to Google…'); await this.signIn(); }
       this.status('Syncing…');
       const file = await this.findFile();
       if (file){
@@ -2194,10 +2210,24 @@ const Sync = {
       state.settings.sync.last = Date.now(); await saveKV('settings', state.settings, true);
       this.status('Synced ' + new Date().toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}));
       render();
-    }catch(e){ this.status('Not synced: ' + e.message); if (interactive) toast(e.message); }
-    finally{ this.busy = false; }
+    }catch(e){ if (/401|expired/.test(e.message)){ this.token=null; try{ localStorage.removeItem('ct-gtok'); }catch(x){} } this.status('Not synced: ' + e.message); if (interactive) toast(e.message); }
+    finally{ this.busy = false; renderSyncBar(); if (this.again){ this.again = false; setTimeout(()=>this.run(), 500); } }
   },
 };
+
+/** Small cloud status bar under the daily summary. Shows only when sync needs a tap. */
+function renderSyncBar(){
+  const el = $('#syncBar'); if (!el) return;
+  const need = Sync.ready() && !Sync.hasToken() && !Sync.busy;
+  const err = /^Not synced/.test(state.syncStatus||'');
+  el.hidden = !(need || err);
+  el.innerHTML = need ? '☁️ Sync is paused (Google sign-in expired). <b>Tap to sync</b>' : err ? `☁️ ${esc(state.syncStatus)}. <b>Tap to retry</b>` : '';
+}
+// Every save / add / delete tap: renew Google sign-in if needed (needs the tap), then sync.
+document.addEventListener('click', e=>{
+  if (e.target.closest('#syncBar')){ Sync.run(true); return; }
+  if (e.target.closest('[data-action="saveLog"],[data-action="quickAdd"],[data-action="addWeight"],[data-action="delWeight"],[data-x="save"],[data-x="add"],[data-x="del"],[data-x="dup"],[data-x="unfav"],[data-x="fav"]')) Sync.kick();
+}, true);
 
 /* ---- crypto helpers (Web Crypto, built into the browser) ---- */
 function toB64(u8){ let s=''; for (let i=0;i<u8.length;i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
@@ -2278,7 +2308,7 @@ function syncCardHTML(){
 }
 async function handleSyncClick(e){
   const id = e.target.id, a = e.target.closest('[data-action]')?.dataset.action, s = state.settings.sync;
-  if (id==='syncOn'){ s.on = e.target.checked; await saveSettings(); renderSettings(); return true; }
+  if (id==='syncOn'){ s.on = e.target.checked; await saveSettings(); if (s.on) Sync.loadGIS().catch(()=>{}); renderSettings(); return true; }
   if (id==='syncPhotos'){ s.photos = e.target.checked; await saveSettings(); return true; }
   if (id==='syncRemember'){ s.remember = e.target.checked; await saveSettings(); const p=Sync.pass(); try{ localStorage.removeItem('ct-pass'); if (p){ sessionStorage.setItem('ct-pass',p); if (s.remember) localStorage.setItem('ct-pass',p); } }catch(err){} return true; }
   if (a==='savePass'){ const c=$('#syncClient'); if (c && c.value.trim()!==(s.clientId||'')){ s.clientId=c.value.trim(); await saveSettings(); }
@@ -2286,7 +2316,7 @@ async function handleSyncClick(e){
     try{ sessionStorage.setItem('ct-pass', p); if (s.remember!==false) localStorage.setItem('ct-pass', p); else localStorage.removeItem('ct-pass'); }catch(err){}
     $('#syncPass').value=''; toast('Passphrase saved on this device'); renderSettings(); return true; }
   if (a==='syncNow'){ const c=$('#syncClient'); if (c && c.value.trim()!==(s.clientId||'')){ s.clientId=c.value.trim(); await saveSettings(); } await Sync.run(true); renderSettings(); return true; }
-  if (a==='syncSignOut'){ try{ if (Sync.token && window.google) google.accounts.oauth2.revoke(Sync.token, ()=>{}); }catch(err){} Sync.token=null; renderSettings(); toast('Signed out of Google'); return true; }
+  if (a==='syncSignOut'){ try{ if (Sync.token && window.google) google.accounts.oauth2.revoke(Sync.token, ()=>{}); }catch(err){} Sync.token=null; try{ localStorage.removeItem('ct-gtok'); }catch(err){} renderSettings(); toast('Signed out of Google'); return true; }
   return false;
 }
 
@@ -2383,7 +2413,12 @@ async function cleanupOrphanPhotos(){
   render();
   cleanupOrphanPhotos().catch(()=>{});
   checkReminders();
-  document.addEventListener('visibilitychange', ()=>{ if (!document.hidden && Sync.enabled() && Sync.hasToken() && Sync.pass()) Sync.run(); });
+  // Drive sync: sync as soon as the app opens or comes back to the screen.
+  Sync.loadToken();
+  if (Sync.ready()){ Sync.loadGIS().catch(()=>{}); if (Sync.hasToken()) Sync.run(); }
+  renderSyncBar();
+  setInterval(()=>{ if (!document.hidden && Sync.ready() && Sync.hasToken()) Sync.run(); }, 60000);   // pick up other devices' changes while open
+  document.addEventListener('visibilitychange', ()=>{ if (!document.hidden && Sync.ready()){ if (Sync.hasToken()) Sync.run(); else renderSyncBar(); } });
   // Offline support: only when served over http(s) with sw.js next to this file. Never phones home.
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
     navigator.serviceWorker.register('sw.js').catch(()=>{});
