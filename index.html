@@ -2,7 +2,7 @@
 <html lang="en" data-theme="auto">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Calorie Tools · Private Calorie Tracker</title>
 <meta name="claude:search" content="A private calorie and macro tracker that runs entirely in the browser. Snap or upload a meal photo and describe the food in plain words, or scan a product barcode, and it estimates calories, protein, carbs and fat from a built-in food list. Shows daily totals against goals, charts, weight tracking and an illustrated cartoon doctor coach who comments on the day. Similar to a food diary or macro counter app.">
 <meta name="description" content="A free, private calorie and macro tracker. Everything stays on your device.">
@@ -44,7 +44,7 @@ html[data-theme="dark"]{
   }
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--mono);letter-spacing:-.2px;-webkit-text-size-adjust:100%}
+html,body{touch-action:manipulation;-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none;margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--mono);letter-spacing:-.2px;-webkit-text-size-adjust:100%}
 body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -139,6 +139,15 @@ nav.tabs .fab{width:58px;height:58px;border-radius:50%;background:var(--accent);
 .mgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px}
 .mgrid label{font-size:11px;color:var(--muted);display:block}
 .mgrid input{padding:6px 6px;font-size:14px}
+/* phone-app feel: no double-tap zoom, no zoom-on-focus, sheets own their scroll */
+@media (pointer:coarse){input,select,textarea{font-size:16px!important}}
+body.locked{overflow:hidden;position:fixed;left:0;right:0}
+.overlay{overscroll-behavior:contain}
+.panel{touch-action:pan-y;overscroll-behavior:contain;will-change:transform}
+.panel.dragging{animation:none;transition:none}
+.panel.snap{transition:transform .2s ease-out}
+.panel::before{content:"";display:block;width:42px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0}
+
 .note{font-size:12px;color:var(--muted);margin-top:6px}
 .note.bad{color:var(--warn)}
 .totals{position:sticky;bottom:0;background:var(--bg);padding:10px 0 0;border-top:1px solid var(--line);margin-top:10px}
@@ -892,6 +901,55 @@ function runModalCleanup(){ const f = modalCleanup; modalCleanup = null; if (f) 
 function openModal(html){ runModalCleanup(); $('#modalPanel').innerHTML = html; $('#modal').hidden=false; $('#modalPanel').onclick=null; }
 function closeModal(){ runModalCleanup(); $('#modal').hidden=true; $('#modalPanel').innerHTML=''; }
 $('#modal').addEventListener('click', e=>{ if(e.target.id==='modal') closeModal(); });
+/* Sheets behave like a phone app: the page behind is frozen while one is open,
+   and dragging a sheet down from its top closes it. */
+(function(){
+  let lockedY = 0;
+  function syncLock(){
+    const open = !$('#sheet').hidden || !$('#modal').hidden;
+    const b = document.body;
+    if (open && !b.classList.contains('locked')){ lockedY = scrollY; b.style.top = (-lockedY)+'px'; b.classList.add('locked'); }
+    else if (!open && b.classList.contains('locked')){ b.classList.remove('locked'); b.style.top=''; scrollTo(0, lockedY); }
+  }
+  const mo = new MutationObserver(syncLock);
+  for (const id of ['#sheet','#modal']) mo.observe($(id), {attributes:true, attributeFilter:['hidden']});
+  // swallow scroll gestures on the dim backdrop so nothing behind it moves
+  for (const id of ['#sheet','#modal']) $(id).addEventListener('touchmove', e=>{ if (e.target===e.currentTarget) e.preventDefault(); }, {passive:false});
+
+  function swipeable(panel, close){
+    let y0=0, x0=0, t0=0, dy=0, dragging=false, armed=false;
+    panel.addEventListener('touchstart', e=>{
+      if (e.touches.length!==1) { armed=false; return; }
+      armed = panel.scrollTop<=0; dragging=false; dy=0;
+      y0=e.touches[0].clientY; x0=e.touches[0].clientX; t0=Date.now();
+    }, {passive:true});
+    panel.addEventListener('touchmove', e=>{
+      if (!armed) return;
+      const d = e.touches[0].clientY-y0, dx = e.touches[0].clientX-x0;
+      if (!dragging){
+        if (d<=6 && Math.abs(dx)<=6) return;
+        if (d<=0 || Math.abs(dx)>d || panel.scrollTop>0){ armed=false; return; }
+        dragging=true; panel.classList.remove('snap'); panel.classList.add('dragging');
+        document.activeElement?.blur?.();
+      }
+      e.preventDefault();
+      dy = Math.max(0,d); panel.style.transform = `translateY(${dy}px)`;
+    }, {passive:false});
+    const end = ()=>{
+      if (!dragging){ armed=false; return; }
+      dragging=false; armed=false; panel.classList.remove('dragging'); panel.classList.add('snap');
+      const fast = dy/Math.max(1,Date.now()-t0) > 0.6;
+      if (dy > Math.min(140, panel.offsetHeight*0.25) || (fast && dy>40)){
+        panel.style.transform = 'translateY(100%)';
+        setTimeout(()=>{ panel.classList.remove('snap'); panel.style.transform=''; close(); }, 180);
+      } else { panel.style.transform=''; setTimeout(()=>panel.classList.remove('snap'), 220); }
+    };
+    panel.addEventListener('touchend', end); panel.addEventListener('touchcancel', end);
+  }
+  swipeable($('#sheetPanel'), ()=>{ window._voiceStop && window._voiceStop(); closeLog(); });
+  swipeable($('#modalPanel'), ()=>closeModal());
+})();
+
 
 /* ---------------------------------------------------------------------
    THEME (dark mode). Stored in localStorage so it applies before load.
@@ -2149,7 +2207,7 @@ function coachSVG(mood='stern', uidp='y', opts={}){
     </g>`;
   };
   const brows = ang ? 'M70 84 L92 90 M130 84 L108 90' : hap ? 'M70 82 Q81 76 92 81 M108 81 Q119 76 130 82' : 'M71 83 Q81 80 92 83 M108 83 Q119 80 129 83';
-  const mouthClosed = ang ? `<path d="M90 127 Q100 120 110 127 Q107 138 100 138 Q93 138 90 127Z" fill="#7a1f2e"/><path d="M94 133 Q100 130 106 133 Q103 137 100 137 Q97 137 94 133Z" fill="#f08a9b"/><path d="M93 126.5 l2.5 4 l2 -4.4Z" fill="#fff"/>`
+  const mouthClosed = ang ? `<path d="M90 127 Q100 120 110 127 Q107 138 100 138 Q93 138 90 127Z" fill="#7a1f2e"/><path d="M94 133 Q100 130 106 133 Q103 137 100 137 Q97 137 94 133Z" fill="#f08a9b"/>`
     : hap ? `<path d="M90 124 Q100 136 110 124 Q100 128 90 124Z" fill="#7a1f2e"/><path d="M95 129 Q100 133 105 129 Q100 128 95 129Z" fill="#f08a9b"/>`
     : `<path d="M94 127 Q100 125 106 127" stroke="#7a1f2e" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
   const mouthOpen = `<path d="M92 125 Q100 121 108 125 Q106 136 100 136 Q94 136 92 125Z" fill="#7a1f2e"/><path d="M95 131 Q100 128 105 131 Q103 135 100 135 Q97 135 95 131Z" fill="#f08a9b"/>`;
