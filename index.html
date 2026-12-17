@@ -141,6 +141,7 @@ nav.tabs .fab{width:58px;height:58px;border-radius:50%;background:var(--accent);
 .mgrid input{padding:6px 6px;font-size:14px}
 /* phone-app feel: no double-tap zoom, no zoom-on-focus, sheets own their scroll */
 @media (pointer:coarse){input,select,textarea{font-size:16px!important}}
+nav.tabs,nav.tabs *,button,a,.chip{touch-action:manipulation}
 body.locked{overflow:hidden;position:fixed;left:0;right:0}
 .overlay{overscroll-behavior:contain}
 .panel{touch-action:pan-y;overscroll-behavior:contain;will-change:transform}
@@ -901,6 +902,18 @@ function runModalCleanup(){ const f = modalCleanup; modalCleanup = null; if (f) 
 function openModal(html){ runModalCleanup(); $('#modalPanel').innerHTML = html; $('#modal').hidden=false; $('#modalPanel').onclick=null; }
 function closeModal(){ runModalCleanup(); $('#modal').hidden=true; $('#modalPanel').innerHTML=''; }
 $('#modal').addEventListener('click', e=>{ if(e.target.id==='modal') closeModal(); });
+/* No zooming anywhere: iOS Safari ignores user-scalable=no, so stop the
+   second tap of a double tap and pinch gestures ourselves. */
+(function(){
+  let last = 0;
+  document.addEventListener('touchend', e=>{
+    const now = Date.now();
+    if (now-last < 350 && !e.target.closest('input,textarea,select,[contenteditable]')){ e.preventDefault(); e.target.closest('button,[data-action],[data-view],a')?.click(); }
+    last = now;
+  }, {passive:false});
+  for (const ev of ['gesturestart','gesturechange']) document.addEventListener(ev, e=>e.preventDefault(), {passive:false});
+  document.addEventListener('dblclick', e=>e.preventDefault(), {passive:false});
+})();
 /* Sheets behave like a phone app: the page behind is frozen while one is open,
    and dragging a sheet down from its top closes it. */
 (function(){
@@ -927,8 +940,9 @@ $('#modal').addEventListener('click', e=>{ if(e.target.id==='modal') closeModal(
       if (!armed) return;
       const d = e.touches[0].clientY-y0, dx = e.touches[0].clientX-x0;
       if (!dragging){
-        if (d<=6 && Math.abs(dx)<=6) return;
-        if (d<=0 || Math.abs(dx)>d || panel.scrollTop>0){ armed=false; return; }
+        if (d<0 || Math.abs(dx)>Math.max(d,6) || panel.scrollTop>0){ armed=false; return; }
+        if (d>0) e.preventDefault();          // claim the gesture before Safari starts its own bounce-scroll
+        if (d<=6) return;
         dragging=true; panel.classList.remove('snap'); panel.classList.add('dragging');
         document.activeElement?.blur?.();
       }
@@ -1319,7 +1333,7 @@ function editEntry(id){
       await cleanupPhoto(e.photoId); closeModal(); render();
       toast('Entry deleted','Undo', async ()=>{ await Store.put('entries',e); state.entries.push(e); render(); });
     }
-    if (x==='dup'){ await addEntryFromQuick(e, mealForNow(), dstr(new Date())); closeModal(); }
+    if (x==='dup'){ await addEntryFromQuick(e, e.meal, dstr(new Date())); closeModal(); }
     if (x==='fav'){ await toggleFavorite(e); ev.target.textContent = state.favorites.some(f=>f.name===e.name&&f.qty===e.qty&&f.unit===e.unit)?'★':'☆'; }
   };
 }
@@ -1384,9 +1398,9 @@ function favoriteMenu(i){
   const f = state.favorites[i];
   openModal(`<div class="panel-h"><button class="iconbtn" data-x="close">✕</button><h2>★ ${esc(f.name)}</h2></div>
     <p class="mac">${fmtQty(f.qty)} × ${esc(f.unitText)} · ${fmt(f.kcal)} kcal · ${macroText(f)}</p>
-    <label class="f">Add to</label><div class="seg" id="fMeal">${MEALS.map(([k,l])=>`<button data-meal="${k}" class="${k===mealForNow()?'on':''}">${l}</button>`).join('')}</div>
+    <label class="f">Add to</label><div class="seg" id="fMeal">${MEALS.map(([k,l])=>`<button data-meal="${k}" class="${k===defaultMeal()?'on':''}">${l}</button>`).join('')}</div>
     <div class="row" style="margin-top:14px"><button class="btn danger" data-x="unfav">Remove favorite</button><div class="grow"></div><button class="btn primary" data-x="add">Add</button></div>`);
-  let meal = mealForNow();
+  let meal = defaultMeal();
   $('#modalPanel').onclick = async ev=>{
     const mb = ev.target.closest('#fMeal button'); if (mb){ meal=mb.dataset.meal; $$('#fMeal button').forEach(b=>b.classList.toggle('on',b===mb)); return; }
     const x = ev.target.closest('[data-x]')?.dataset.x;
@@ -1397,7 +1411,7 @@ function favoriteMenu(i){
 }
 /** Add a database food straight to the log, with a quantity/unit picker. */
 function addFoodDialog(food, note){
-  let it = itemFromFood(food, 1, 'srv'); let meal = mealForNow();
+  let it = itemFromFood(food, 1, 'srv'); let meal = defaultMeal();
   const draw = ()=>{
     $('#adPrev').innerHTML = `<b>${fmt(it.kcal)} kcal</b> · ${macroText(it)} · Fib ${fmt(it.fib)}${it.grams?` · ≈ ${fmt(it.grams)} g`:''}`;
     $('#adPresets').innerHTML = presetsFor(it.unit).map(v=>`<button class="chip ${it.qty===v?'on':''}" data-v="${v}">${fmtQty(v)}${it.unit==='srv'?'×':' '+(UNIT_NAMES[it.unit]||it.unit)}</button>`).join('');

@@ -1,6 +1,6 @@
 /* Calorie Tools service worker — caches the app's own files so it works offline.
    It only ever fetches files from this same folder; it never sends your data anywhere. */
-const CACHE = 'calorie-tools-v7';
+const CACHE = 'calorie-tools-v8';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './jsQR.js', './vendor/zxing-reader.js', './vendor/zxing_reader.wasm', './vendor/firebase.js', './vendor/fonts/courier-prime-latin-400-normal.woff2', './vendor/fonts/courier-prime-latin-700-normal.woff2', './vendor/fonts/special-elite-latin-400-normal.woff2'];
 
 self.addEventListener('install', e => {
