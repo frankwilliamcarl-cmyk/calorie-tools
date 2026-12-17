@@ -1,6 +1,6 @@
 /* Calorie Tools service worker — caches the app's own files so it works offline.
    It only ever fetches files from this same folder; it never sends your data anywhere. */
-const CACHE = 'calorie-tools-v15';
+const CACHE = 'calorie-tools-v16';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png', './jsQR.js', './vendor/zxing-reader.js', './vendor/zxing_reader.wasm', './vendor/firebase.js', './vendor/foods.js', './vendor/clip/labels.js', './vendor/clip/ort.wasm.min.js', './vendor/clip/ort-wasm-simd-threaded.mjs', './vendor/fonts/courier-prime-latin-400-normal.woff2', './vendor/fonts/courier-prime-latin-700-normal.woff2', './vendor/fonts/special-elite-latin-400-normal.woff2'];
 
 self.addEventListener('install', e => {
@@ -13,7 +13,7 @@ self.addEventListener('activate', e => {
 // Network-first for the page (so updates arrive), cache fallback when offline.
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/__/')) return;   // sign-in pages: always straight from the network
   e.respondWith(
     fetch(e.request).then(res => {
       const copy = res.clone();

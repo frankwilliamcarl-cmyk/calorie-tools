@@ -4,3 +4,4 @@
 calorie-tools-backup*
 .env*
 *.key
+!__/firebase/init.json

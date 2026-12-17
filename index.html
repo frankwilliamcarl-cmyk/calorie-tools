@@ -152,6 +152,7 @@ body.gated #yzWrap,body.gated nav.tabs{visibility:hidden}
 .gate-head img{border-radius:22px;box-shadow:0 4px 0 #111}
 .gate-head h1{font-family:var(--type);margin:10px 0 0;font-size:28px}
 .gate-note{text-align:center;margin-top:18px}
+.gate-warn{background:#fff3c4;border:2px solid #e0b400;border-radius:12px;padding:10px 12px;margin:0 0 12px;text-align:center}
 .linkbtn{background:none;border:none;padding:6px 0;color:var(--text);text-decoration:underline;font-size:13px}
 body.locked{overflow:hidden;position:fixed;left:0;right:0}
 .overlay{overscroll-behavior:contain}
@@ -311,6 +312,26 @@ html,body{overflow-x:hidden}
      CORE: food database + natural-language meal parser.
      This block has no DOM code, so it can be tested on its own.
      ===================================================================== -->
+<script>
+/* Older phones: small stand-ins for two newer browser functions the app uses. */
+if (!window.structuredClone) window.structuredClone = v => v === undefined ? v : JSON.parse(JSON.stringify(v));
+if (!Array.prototype.at) Object.defineProperty(Array.prototype, 'at', {value(i){ i = Math.trunc(i) || 0; if (i < 0) i += this.length; return this[i]; }, configurable:true, writable:true});
+/* Never leave a blank page: if the app fails while starting, say so and offer a reload. */
+(function(){
+  function show(msg){
+    if (window.__ctReady || document.getElementById('bootErr')) return;
+    var d = document.createElement('div'); d.id = 'bootErr';
+    d.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#f6f1e7;color:#222;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;font:16px system-ui,sans-serif';
+    d.innerHTML = '<h2 style="margin:0 0 8px">Calorie Tools didn\u2019t start</h2><p style="max-width:420px">Try reloading. If it keeps happening, update your browser or open the site in Safari or Chrome.</p><p style="font-size:12px;opacity:.6;max-width:420px;word-break:break-word"></p><button style="padding:12px 24px;font-size:16px;border-radius:12px;border:2px solid #222;background:#ffd400">Reload</button>';
+    d.querySelector('p+p').textContent = String(msg || '').slice(0, 200);
+    d.querySelector('button').onclick = function(){ location.reload(); };
+    (document.body || document.documentElement).appendChild(d);
+  }
+  window.addEventListener('error', function(e){ show(e.message); });
+  window.addEventListener('unhandledrejection', function(e){ show(e.reason && e.reason.message || e.reason); });
+  window.addEventListener('load', function(){ setTimeout(function(){ if (!window.__ctReady) show('Startup timed out.'); }, 20000); });
+})();
+</script>
 <script id="core">
 "use strict";
 /* ---------------------------------------------------------------------
@@ -2805,7 +2826,10 @@ function openOnlineSearch(q, onPick){
    Photos stay on the device they were taken on.
    The config below is public by design (it only names the project).
    --------------------------------------------------------------------- */
-const FIREBASE_CONFIG = {apiKey:'AIzaSyCSYBw306zmkOo6Ltq_Ktx_1NZwZSZt0Io', authDomain:'calorie-tools-94e6b.firebaseapp.com',
+// On calorietools.net the Google sign-in page is served from this same site (/__/auth/), so phones
+// that block cross-site storage (Safari, in-app browsers) don't end up on a blank page.
+const SELF_AUTH = /^(www\.)?calorietools\.net$/.test(location.hostname);
+const FIREBASE_CONFIG = {apiKey:'AIzaSyCSYBw306zmkOo6Ltq_Ktx_1NZwZSZt0Io', authDomain: SELF_AUTH ? location.hostname : 'calorie-tools-94e6b.firebaseapp.com',
   projectId:'calorie-tools-94e6b', storageBucket:'calorie-tools-94e6b.firebasestorage.app', messagingSenderId:'17274088069', appId:'1:17274088069:web:b1451341c599c5b4cd17ec'};
 const KV_SYNC = new Set(['settings','favorites','learned']);
 const Cloud = {
@@ -2818,7 +2842,8 @@ const Cloud = {
   },
   async start(){
     if (!this.on() || this.started) return; this.started = true;
-    try{ await this.load(); FB.init(FIREBASE_CONFIG); FB.onUser(u=>this.userChanged(u)); }
+    try{ await this.load(); FB.init(FIREBASE_CONFIG); FB.onUser(u=>this.userChanged(u));
+      if (FB.redirectResult) FB.redirectResult().catch(e=>{ this.setStatus(authErr(e), true); if (!this.user) Gate.form(); }); }
     catch(e){ this.started = false; this.setStatus(e.message, true); Gate.error(e.message); }
   },
   setStatus(msg, isErr){ this.status = msg; this.err = isErr ? msg : ''; const el = $('#acctStatus'); if (el) el.textContent = msg; renderSyncBar(); },
@@ -2896,7 +2921,13 @@ const Cloud = {
     catch(e){ rows.forEach(r=>{ if (!this.q.has(r.id)) this.q.set(r.id, r); }); this.setStatus('Not synced yet: ' + e.message, true); clearTimeout(this.timer); this.timer = setTimeout(()=>this.flush(), 15000); }
   },
 };
-const authErr = e=>({'auth/invalid-credential':'Wrong email or password.', 'auth/wrong-password':'Wrong email or password.', 'auth/user-not-found':'No account with that email. Tap Create account.',
+const isPhone = ()=>/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+const isStandalone = ()=>navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+/** Instagram, Facebook, Snapchat, TikTok, LinkedIn etc. open links in their own browser, where Google sign-in is refused. */
+const inAppBrowser = ()=>/Instagram|FBAN|FBAV|FB_IAB|Snapchat|musical_ly|Bytedance|TikTok|LinkedInApp|Line\/|GSA\/|Twitter|Pinterest|; wv\)/i.test(navigator.userAgent);
+const authErr = e=>({'auth/web-storage-unsupported':'This browser blocks sign-in storage. Open calorietools.net in Safari or Chrome.',
+  'auth/too-many-requests':'Too many tries. Wait a minute and try again.', 'auth/internal-error':'Google sign-in didn’t finish. Try again, or use email and password.',
+  'auth/redirect-cancelled-by-user':'Sign-in was cancelled.', 'auth/cancelled-popup-request':'Sign-in was cancelled.','auth/invalid-credential':'Wrong email or password.', 'auth/wrong-password':'Wrong email or password.', 'auth/user-not-found':'No account with that email. Tap Create account.',
   'auth/email-already-in-use':'That email already has an account. Tap Sign in.', 'auth/weak-password':'Use at least 6 characters for the password.',
   'auth/invalid-email':'That email doesn’t look right.', 'auth/popup-closed-by-user':'Sign-in window was closed.', 'auth/popup-blocked':'The sign-in window was blocked. Allow pop-ups, or use email and password.',
   'auth/unauthorized-domain':'This website isn’t on the Firebase “Authorized domains” list yet (setup step 3).', 'auth/operation-not-allowed':'That sign-in method isn’t turned on in Firebase (setup step 3).',
@@ -2972,6 +3003,7 @@ const Gate = {
     const up = this.mode==='up';
     this.el.innerHTML = `<div class="gate-card">${this.head()}
       <p style="text-align:center;margin:0 0 16px">${up ? 'Create your account to start tracking.' : 'Sign in to start tracking.'}</p>
+      ${inAppBrowser() ? `<p class="small gate-warn">You opened this inside another app, where Google sign-in doesn’t work. Tap ••• and choose <b>Open in browser</b> (Safari or Chrome), or use email below.</p>` : ''}
       <button class="btn primary" style="width:100%;padding:14px" data-action="acctGoogle">Continue with Google</button>
       <div class="muted small" style="text-align:center;margin:14px 0 10px">or with email</div>
       <input type="email" id="acctEmail" placeholder="Email" autocomplete="username" autocapitalize="off">
@@ -3014,7 +3046,13 @@ async function handleAccountClick(e){
   const st = m=>{ const el = $('#acctStatus'); if (el) el.textContent = m; };
   try{
     if (!window.FB) await Cloud.start();
-    if (a==='acctGoogle'){ st('Opening Google…'); await FB.google(); }
+    if (a==='acctGoogle'){
+      st('Opening Google…');
+      // Phones and home-screen apps: go to Google in the same tab (pop-ups often open blank there).
+      if (SELF_AUTH && (isPhone() || isStandalone())) { await FB.googleRedirect(); return true; }
+      try{ await FB.google(); }
+      catch(err){ if (SELF_AUTH && /popup-blocked|cancelled-popup|operation-not-supported/.test(err.code||'')) { await FB.googleRedirect(); return true; } throw err; }
+    }
     if (a==='acctIn' || a==='acctUp'){
       const em = $('#acctEmail').value.trim(), pw = $('#acctPass').value;
       if (!em || !pw) { st('Enter your email and a password.'); return true; }
@@ -3369,6 +3407,7 @@ async function cleanupOrphanPhotos(){
   checkReminders();
   // Drive sync: sync as soon as the app opens or comes back to the screen.
   Cloud.start();
+  window.__ctReady = true;
   $$('[data-ic]').forEach(el=>{ el.innerHTML = ic(el.dataset.ic); });
   Coach.mount(); setTimeout(()=>Coach.next(), 1500);
   Sync.loadToken();
