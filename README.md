@@ -7,7 +7,7 @@ Everything runs in your browser. No accounts, no servers, no analytics, and the 
 - **As an installable offline app (PWA):** host this whole folder on any static HTTPS host (GitHub Pages, Netlify drop, your own server) or run `python3 -m http.server` in it and open http://localhost:8000. Then use "Add to Home Screen" / "Install app". The service worker (`sw.js`) caches the app so it works offline.
 
 ## Barcode scanner
-Tap **▦ Scan a barcode** (Today, the ＋ menu, Foods, or inside the meal logger). It reads EAN-13, UPC-A, EAN-8 and short UPC-E codes (common on cans), plus product QR codes, from the live camera or a photo, or you can type the number. Damaged barcodes are read by combining digits from many scan lines, and one completely unreadable digit is recovered from the check digit. Unknown products are looked up on Open Food Facts automatically (only the barcode number is sent). Decoding happens on the device: the browser's built-in BarcodeDetector where available, otherwise a small decoder built into the file (so iPhones work too). Codes are matched only against foods you've saved. The first scan of a product asks you to enter its label values once, and after that it's recognised instantly. Live camera needs HTTPS or localhost. When you open the file directly, use "Scan from a photo".
+Tap **▦ Scan a barcode** (Today, the ＋ menu, Foods, or inside the meal logger) and point the camera at the code. It reads by itself, no button needed. Supported: EAN-13, UPC-A, EAN-8, short UPC-E codes (common on cans) and product QR codes, from the live camera or a photo. Reading uses ZXing (zxing-cpp compiled to WebAssembly, bundled in `vendor/`), which copes with blurry, tilted, small and scuffed codes, with a simpler built-in decoder as a backup for badly damaged ones. If the bars can't be read for a few seconds, it also reads the printed number under them with on-device OCR (Tesseract, bundled in `vendor/ocr/`, about 7 MB, downloaded the first time it's needed). You can also tap **🔢 Read the number**, or type the digits: the lookup starts as soon as a valid number is typed. Unknown products are looked up on Open Food Facts automatically (only the barcode number is sent), saved to your foods, and shown ready to add. Live camera needs HTTPS or localhost.
 
 ## Online lookups (optional)
 When a food or barcode isn't known on the device, a 🌐 button can search USDA FoodData Central and Open Food Facts. Lookups only happen when you tap that button, and only the search words or the barcode number are sent. Results are saved as your own foods, so they work offline next time. You can turn this off under Settings → Online lookups. USDA's shared demo key allows about 30 searches an hour, and a free personal key from api.data.gov raises that.
@@ -24,6 +24,7 @@ One-time setup: you need a free Google OAuth Client ID.
 
 ## Third-party code
 `jsQR.js` (QR decoding) is jsQR 1.4.0 by Cosmo Wolfe, Apache License 2.0 (see `jsQR-LICENSE.txt`).
+`vendor/zxing-reader.js` and `vendor/zxing_reader.wasm` are zxing-wasm 3.1.9 (MIT, see `vendor/zxing-wasm-LICENSE.txt`). `vendor/ocr/` holds tesseract.js 7.0.0, tesseract.js-core 6.1.2 and the English LSTM model (Apache License 2.0, see the licence files there).
 
 ## Files
 - `index.html`: the whole app (CSS + JS + food database inside, commented).

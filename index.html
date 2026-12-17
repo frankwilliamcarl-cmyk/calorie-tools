@@ -8,7 +8,7 @@
 <meta name="description" content="A free, private calorie and macro tracker. Everything stays on your device.">
 <meta name="theme-color" content="#10b981">
 <!-- Privacy: this page loads nothing from the internet (no fonts, CDNs or analytics). The only outside requests are the optional 🌐 lookups you tap, which send just a search term or barcode. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; manifest-src 'self'; worker-src 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; manifest-src 'self'; worker-src 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310b981'/%3E%3Ccircle cx='32' cy='34' r='17' fill='none' stroke='white' stroke-width='5'/%3E%3Ccircle cx='32' cy='34' r='7' fill='white'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -156,6 +156,16 @@ canvas.chart{width:100%;height:190px;display:block}
 html[data-theme="dark"] .coach-av{background:linear-gradient(160deg,#3b1d2e,#172554)}
 @media (prefers-color-scheme: dark){html[data-theme="auto"] .coach-av{background:linear-gradient(160deg,#3b1d2e,#172554)}}
 .coach-av svg{width:100%;height:100%;display:block}
+/* Dr. Yuzu idle animation: breathing, hair sway, head tilt, blinking */
+.yz-breathe{animation:yzb 4.2s ease-in-out infinite;transform-origin:150px 360px}
+.yz-hair{animation:yzh 5.5s ease-in-out infinite;transform-origin:150px 40px}
+.yz-head{animation:yzhd 7s ease-in-out infinite;transform-origin:150px 175px}
+.yz-blink{animation:yzbl 4.8s infinite;transform-box:fill-box;transform-origin:center}
+@keyframes yzb{50%{transform:scale(1.012,1.02)}}
+@keyframes yzh{50%{transform:rotate(1.4deg) skewX(-1deg)}}
+@keyframes yzhd{30%{transform:rotate(-2deg)}70%{transform:rotate(1.5deg)}}
+@keyframes yzbl{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
+@media (prefers-reduced-motion: reduce){.yz-breathe,.yz-hair,.yz-head,.yz-blink{animation:none}}
 .bubble{flex:1;min-width:0;position:relative;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 13px}
 .coach .bubble::before{content:"";position:absolute;left:-8px;top:50%;width:14px;height:14px;background:var(--card2);border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateY(-50%) rotate(45deg)}
 .coach.angry .bubble::before{border-color:color-mix(in srgb,var(--danger) 60%,var(--line))}
@@ -168,7 +178,7 @@ html[data-theme="dark"] .coach-av{background:linear-gradient(160deg,#3b1d2e,#172
 .syncbar[hidden]{display:none}
 .scanbox{position:relative;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:4/3;margin-top:8px}
 .scanbox video{width:100%;height:100%;object-fit:cover;display:block}
-.aim{position:absolute;left:8%;right:8%;top:33%;bottom:33%;border:2px solid rgba(255,255,255,.9);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.3)}
+.aim{position:absolute;left:6%;right:6%;top:22%;bottom:22%;border:2px solid rgba(255,255,255,.9);border-radius:10px;box-shadow:0 0 0 999px rgba(0,0,0,.3)}
 .aim::after{content:"";position:absolute;left:4%;right:4%;top:50%;height:2px;background:#ef4444;opacity:.85}
 .bigphoto{width:100%;border-radius:14px;display:block}
 @media (max-width:520px){.lock{display:none}.brand{font-size:15px}.daynav input[type=date]{max-width:132px;padding:4px 2px;font-size:14px}.iconbtn{padding:6px 6px}}
@@ -1256,7 +1266,7 @@ function favoriteMenu(i){
   };
 }
 /** Add a database food straight to the log, with a quantity/unit picker. */
-function addFoodDialog(food){
+function addFoodDialog(food, note){
   let it = itemFromFood(food, 1, 'srv'); let meal = mealForNow();
   const draw = ()=>{
     $('#adPrev').innerHTML = `<b>${fmt(it.kcal)} kcal</b> · ${macroText(it)} · Fib ${fmt(it.fib)}${it.grams?` · ≈ ${fmt(it.grams)} g`:''}`;
@@ -1264,6 +1274,7 @@ function addFoodDialog(food){
   };
   openModal(`<div class="panel-h"><button class="iconbtn" data-x="close">✕</button><h2>${esc(food.name)}</h2>
       ${food.custom?'<button class="btn sm" data-x="edit">Edit</button>':''}</div>
+    ${note?`<div class="banner small">✓ ${esc(note)}</div>`:''}
     <p class="mac">Per ${esc(food.label)}: ${fmt(food.kcal)} kcal · ${macroText(food)} · Fib ${fmt(food.fib)}</p>
     <div class="qtyrow"><input type="number" step="any" inputmode="decimal" id="adQty" value="1">
       <select id="adUnit">${unitOptions(food).map(u=>`<option value="${u}">${esc(unitLabel(food,u))}</option>`).join('')}</select></div>
@@ -1730,6 +1741,121 @@ function decodeQR(img){
   const r = window.jsQR(img.data, img.width, img.height, {inversionAttempts:'attemptBoth'});
   return r ? (gtinFromText(r.data) || {qr:r.data}) : null;
 }
+/* ZXing: the zxing-cpp barcode engine compiled to WebAssembly (MIT licence,
+   bundled in vendor/, loaded only when you scan). It copes with blurry,
+   tilted, small and partly scuffed barcodes much better than the simple
+   reader above, which stays on as a backup for badly damaged codes. */
+let _zx = null;
+function loadZXing(){
+  if (window.ZXingWASM && _zx) return _zx;
+  return _zx || (_zx = new Promise(res=>{
+    const s = document.createElement('script'); s.src = 'vendor/zxing-reader.js';
+    s.onload = ()=>{ try{
+        const wasm = new URL('vendor/zxing_reader.wasm', location.href).href;
+        ZXingWASM.prepareZXingModule({overrides:{locateFile:(p, prefix)=> p.endsWith('.wasm') ? wasm : prefix + p}, fireImmediately:true})
+          .then(()=>res(true), ()=>{ _zx = null; res(false); });
+      }catch(e){ _zx = null; res(false); } };
+    s.onerror = ()=>{ _zx = null; res(false); };
+    document.head.appendChild(s);
+  }));
+}
+/** UPC-E's 8 printed digits -> the full 13-digit code, or null if it doesn't check out. */
+function upceExpand(d8){
+  if (!/^[01]\d{7}$/.test(d8)) return null;
+  const upca = upceToUpca(+d8[0], [...d8.slice(1,7)].map(Number), +d8[7]);
+  return eanChecksumOk(upca) ? '0' + upca : null;
+}
+/** A string of digits -> a valid product code (EAN-13, UPC-A, EAN-8 or UPC-E), or null. */
+function validCode(d){
+  d = String(d||'').replace(/\D/g,'');
+  if (d.length===14 && d[0]==='0') d = d.slice(1);
+  if (d.length===13 || d.length===12) return eanChecksumOk(d) ? normCode(d) : null;
+  if (d.length===8) return eanChecksumOk(d) ? d : upceExpand(d);
+  return null;
+}
+const ZX_OPTS = {formats:['EAN13','EAN8','UPCA','UPCE','QRCode','DataMatrix'], tryHarder:true, tryRotate:true, tryInvert:true, tryDownscale:true, maxNumberOfSymbols:4};
+/** Read a barcode with ZXing. Returns a product code, {qr:text} for a non-product QR, or null. */
+async function zxRead(img, denoise){
+  if (!window.ZXingWASM) return null;
+  try{
+    const rs = await ZXingWASM.readBarcodes(img, {...ZX_OPTS, tryDenoise: !!denoise});
+    let other = null;
+    for (const r of rs){
+      if (r.isValid === false) continue;
+      if (/upc.?e/i.test(r.format||'')){ const e = upceExpand(String(r.text).replace(/\D/g,'')); if (e) return e; }
+      const g = gtinFromText(r.text); if (g) return g;
+      other = other || {qr: r.text};
+    }
+    return other;
+  }catch(e){ return null; }
+}
+
+/* READING THE PRINTED NUMBER: when the bars themselves can't be read, the
+   digits printed under them are read with Tesseract OCR (Apache-2.0, runs
+   on this device in vendor/ocr, about 7 MB, downloaded the first time it's
+   needed and then kept offline). The check digit catches misreads. */
+let _ocr = null;
+function loadOCR(){
+  return _ocr || (_ocr = new Promise((res, rej)=>{
+    const fail = e=>{ _ocr = null; rej(e); };
+    const go = async ()=>{ try{
+        const base = new URL('vendor/ocr/', location.href).href;
+        const w = await Tesseract.createWorker('eng', 1, {workerPath: base + 'worker.min.js', corePath: base + 'tesseract-core-lstm.wasm.js',
+          langPath: base.slice(0,-1), workerBlobURL:false, gzip:true});
+        await w.setParameters({tessedit_char_whitelist:'0123456789', tessedit_pageseg_mode:'11'});
+        res(w);
+      }catch(e){ fail(e); } };
+    if (window.Tesseract) return go();
+    const s = document.createElement('script'); s.src = 'vendor/ocr/tesseract.min.js';
+    s.onload = go; s.onerror = ()=>fail(new Error('number reader files missing'));
+    document.head.appendChild(s);
+  }));
+}
+/** Pick a valid product code out of OCR word boxes. Only digits printed on the
+    same line, at the same size and close together, are joined (a barcode's
+    number is printed in groups like "0 12345 67890 5"), so random specks in
+    a picture can't add up to a fake code. The check digit must also match. */
+function codeFromWords(words){
+  const ws = words.map(w=>({t:String(w.text||'').replace(/\D/g,''), c:w.confidence, b:w.bbox}))
+    .filter(w=>w.t && w.b).map(w=>({...w, h:w.b.y1-w.b.y0, y:(w.b.y0+w.b.y1)/2}))
+    .sort((a,b)=>a.y-b.y);
+  const rows = [];
+  for (const w of ws){
+    const r = rows.find(r=>Math.abs(r.y-w.y) < r.h*0.5 && w.h > r.h*0.6 && w.h < r.h*1.6);
+    if (r) r.w.push(w); else rows.push({y:w.y, h:w.h, w:[w]});
+  }
+  for (const r of rows){
+    const list = r.w.sort((a,b)=>a.b.x0-b.b.x0);
+    for (let i=0;i<list.length;i++){
+      let s = '', long = false;
+      for (let j=i;j<list.length;j++){
+        if (j>i && list[j].b.x0 - list[j-1].b.x1 > r.h*2.5) break;   // too far apart: a different number
+        s += list[j].t; if (list[j].t.length>=4) long = true;
+        if (s.length>13) break;
+        const c = long && validCode(s); if (c) return c;
+      }
+    }
+  }
+  return null;
+}
+/** Grey, contrast-stretched, enlarged copy of a picture: what OCR reads best. */
+function ocrCanvas(src, sx=0, sy=0, sw=src.width||src.videoWidth||src.naturalWidth, sh=src.height||src.videoHeight||src.naturalHeight){
+  const k = Math.min(3, Math.max(1, 1600/sw)), c = document.createElement('canvas');
+  c.width = Math.round(sw*k); c.height = Math.round(sh*k);
+  const ctx = c.getContext('2d', {willReadFrequently:true}); ctx.drawImage(src, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  const im = ctx.getImageData(0,0,c.width,c.height), d = im.data; let mn=255, mx=0;
+  for (let i=0;i<d.length;i+=4){ const v = d[i]*.299+d[i+1]*.587+d[i+2]*.114; d[i]=v; if (v<mn) mn=v; if (v>mx) mx=v; }
+  const r = 255/Math.max(1, mx-mn);
+  for (let i=0;i<d.length;i+=4){ const v = (d[i]-mn)*r; d[i]=d[i+1]=d[i+2]=v; }
+  ctx.putImageData(im, 0, 0); return c;
+}
+async function readPrintedNumber(canvas){
+  const w = await loadOCR();
+  const {data} = await w.recognize(canvas, {}, {blocks:true, text:false});
+  const words = (data.blocks||[]).flatMap(b=>b.paragraphs||[]).flatMap(p=>p.lines||[]).flatMap(l=>l.words||[]);
+  return codeFromWords(words);
+}
+
 let _detector;
 async function getDetector(){
   if (_detector!==undefined) return _detector;
@@ -1739,53 +1865,81 @@ async function getDetector(){
     if (ok.length) _detector = new BarcodeDetector({formats: ok}); } }catch(e){}
   return _detector;
 }
-/** Decode a still photo of a barcode (works everywhere, no camera permission needed). */
-async function decodeImageFile(file){
+/** Decode a still photo: the bars first (several ways), then the printed number. */
+async function decodeImageFile(file, onStatus){
   const url = URL.createObjectURL(file);
   try{
     const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
-    const det = await getDetector();
-    if (det){ try{ const r = await det.detect(img); for (const x of r){ const g = gtinFromText(x.rawValue); if (g) return g; } }catch(e){} }
-    await loadJsQR();
-    for (const max of [1000, 1600, 640]){
+    await Promise.all([loadZXing(), loadJsQR()]);
+    let qr = null;
+    for (const max of [1600, 1000, 2400]){
       const s = Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight));
       const c = document.createElement('canvas'); c.width=Math.round(img.naturalWidth*s); c.height=Math.round(img.naturalHeight*s);
       const ctx = c.getContext('2d', {willReadFrequently:true}); ctx.drawImage(img,0,0,c.width,c.height);
       const data = ctx.getImageData(0,0,c.width,c.height);
+      const z = await zxRead(data, max!==1600); if (typeof z==='string') return z; qr = qr || z;
+      if (max===1600){
+        const det = await getDetector();
+        if (det){ try{ for (const x of await det.detect(img)){ const g = gtinFromText(x.rawValue); if (g) return g; } }catch(e){} }
+      }
       const r = decodeImageData(data, undefined, true); if (r) return normCode(r);
-      const q = decodeQR(data); if (q) return q;
+      const q = decodeQR(data); if (typeof q==='string') return q; qr = qr || q;
     }
-    return null;
+    onStatus && onStatus('Couldn’t read the bars. Reading the printed number…');
+    try{ const code = await readPrintedNumber(ocrCanvas(img)); if (code) return code; }catch(e){}
+    return qr;
   } finally { URL.revokeObjectURL(url); }
 }
 
 /**
- * Open the scanner. onFood(food) is called with a saved food, either one
- * already linked to this barcode or one the user creates from the label now.
+ * Open the scanner. onFood(food) is called with a saved food: one already
+ * linked to this barcode, one found online (saved automatically), or one the
+ * user enters from the label.
+ * Live camera: every frame goes to ZXing (and the phone's own detector when it
+ * has one). If nothing reads for a few seconds it also starts reading the
+ * printed digits under the bars.
  */
 function openScanner(onFood){
-  let stream=null, timer=null, stopped=false, last=null, frames=0;
+  let stream=null, timer=null, stopped=false, last=null, frames=0, started=0, ocrBusy=false, ocrLast=null;
   openModal(`<div class="panel-h"><button class="iconbtn" data-x="close" aria-label="Close">✕</button><h2>Scan a barcode</h2></div>
     <div class="scanbox" id="scanBox"><video id="scanVideo" playsinline muted autoplay></video><div class="aim"></div></div>
     <p class="small" id="scanStatus">Starting camera… (allow camera access if asked)</p>
-    <div class="row wrapr"><button class="btn primary" data-x="photo">📷 Scan from a photo</button></div>
-    <label class="f" for="bcManual">Or type the number under the barcode</label>
-    <div class="row"><input type="text" id="bcManual" inputmode="numeric" autocomplete="off" placeholder="e.g. 012345678905"><button class="btn primary" data-x="manual">Look up</button></div>
-    <p class="muted small">Reads standard, short (UPC-E) and QR product codes. Your saved foods are checked first${onlineOn()?', then Open Food Facts (only the barcode number is sent)':''}.</p>`);
+    <label class="f" for="bcManual">Or type the number under the barcode. It looks itself up.</label>
+    <input type="text" id="bcManual" inputmode="numeric" autocomplete="off" enterkeyhint="search" placeholder="e.g. 0 12345 67890 5" style="font-size:20px;letter-spacing:1px">
+    <div class="row wrapr" style="margin-top:8px"><button class="btn primary" data-x="digits">🔢 Read the number</button><button class="btn" data-x="photo">📷 Scan from a photo</button></div>
+    <p class="muted small">Reads standard, short (UPC-E) and QR product codes, or the printed number. Your saved foods are checked first${onlineOn()?', then Open Food Facts (only the barcode number is sent)':''}.</p>`);
   const status = t=>{ const s=$('#scanStatus'); if (s) s.textContent = t; };
   const killCam = ()=>{ if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null; };
   const noCam = msg=>{ stopped=true; clearTimeout(timer); killCam(); $('#scanBox')?.remove(); status(msg); };
   let pendingT, blackT;
   const stop = ()=>{ stopped=true; clearTimeout(timer); clearTimeout(pendingT); clearTimeout(blackT); killCam(); };
   modalCleanup = stop;
+  let done = false;
   const found = code=>{
+    if (done) return true;
     if (code && typeof code==='object'){ status(`That QR code isn’t a product barcode (${String(code.qr).slice(0,60)}). Try the striped barcode instead.`); return false; }
-    stop(); try{ navigator.vibrate?.(60); }catch(e){} handleBarcode(normCode(code), onFood); return true;
+    done = true; stop(); try{ navigator.vibrate?.(60); }catch(e){} handleBarcode(normCode(code), onFood); return true;
   };
-  const tip = 'Tap “Scan from a photo” (choose Photo Library if Take Photo is black), or type the number.';
-  // If the camera request is never answered (embedded viewers), give up after 20 s.
+  const tip = 'Type the number under the barcode above, or tap “Scan from a photo”.';
   pendingT = setTimeout(()=>{ if (!stream && !stopped) noCam('The live camera didn’t start. ' + tip); }, 20000);
-  loadJsQR();
+  loadZXing(); loadJsQR();
+  const v = $('#scanVideo');
+  // The middle of the picture, at full resolution, where the aiming box is.
+  const crop = ()=>{ const vw=v.videoWidth, vh=v.videoHeight, sw=Math.round(vw*0.88), sh=Math.round(vh*0.6); return [Math.round((vw-sw)/2), Math.round((vh-sh)/2), sw, sh]; };
+  /** OCR the digits in the current camera frame. auto=true needs two matching reads. */
+  const ocrFrame = async auto=>{
+    if (ocrBusy || stopped || !v.videoWidth) return; ocrBusy = true;
+    try{
+      if (!auto) status('Reading the number…');
+      const code = await readPrintedNumber(ocrCanvas(v, ...crop()));
+      if (stopped) return;
+      if (code && (!auto || code===ocrLast)) return found(code);
+      ocrLast = code;
+      if (!auto) status(code ? 'Got it, checking once more…' : 'Couldn’t make out the number. Hold it closer and steady, or type it in.');
+      if (!auto && code){ const again = await readPrintedNumber(ocrCanvas(v, ...crop())); if (again===code) return found(code); }
+    }catch(e){ if (!auto) status('The number reader couldn’t load (' + (e.message||e) + '). Type the number instead.'); }
+    finally{ ocrBusy = false; }
+  };
   (async()=>{
     try{
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera api');
@@ -1793,32 +1947,36 @@ function openScanner(onFood){
       clearTimeout(pendingT);
       if (stopped){ killCam(); return; }
       try{ await stream.getVideoTracks()[0].applyConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){}
-      const v = $('#scanVideo'); v.srcObject = stream; await v.play().catch(()=>{});
-      // A camera that starts but never shows a picture: fall back after 5 s.
+      v.srcObject = stream; await v.play().catch(()=>{});
       blackT = setTimeout(()=>{ if (!stopped && !v.videoWidth) noCam('The camera feed stayed black. ' + tip); }, 5000);
-      status('Hold the barcode inside the box, about a hand’s width away, until it buzzes.');
-      const det = await getDetector();
+      status('Point at the barcode. It reads by itself, no button needed.');
+      const det = await getDetector(); const zx = await loadZXing();
       const c = document.createElement('canvas'), ctx = c.getContext('2d',{willReadFrequently:true});
+      started = Date.now();
       const tick = async ()=>{
         if (stopped) return;
         try{
           if (v.readyState>=2 && v.videoWidth){
             frames++;
             if (det){ const r = await det.detect(v); for (const x of r){ const g = gtinFromText(x.rawValue); if (g) return found(g); } }
-            else {
-              // Full-resolution crop of the middle of the picture: small barcodes keep enough detail.
-              const vw=v.videoWidth, vh=v.videoHeight, sw=Math.round(vw*0.84), sh=Math.round(vh*0.5), sx=Math.round((vw-sw)/2), sy=Math.round((vh-sh)/2);
-              const k = Math.min(1, 1280/sw); c.width=Math.round(sw*k); c.height=Math.round(sh*k);
-              ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
-              const img = ctx.getImageData(0,0,c.width,c.height);
-              let code = decodeImageData(img, [.5,.44,.56,.38,.62,.32,.68,.26,.74]);
-              if (code && code===last) return found(code);      // two matching reads = confident
+            const [sx,sy,sw,sh] = crop(), k = Math.min(1, 1280/sw);
+            c.width=Math.round(sw*k); c.height=Math.round(sh*k);
+            ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+            const img = ctx.getImageData(0,0,c.width,c.height);
+            if (zx){ const z = await zxRead(img, frames%3===0); if (typeof z==='string') return found(z); if (z && frames%10===0) found(z); }
+            if (!zx || frames%3===0){
+              // Backup reader for damaged codes: two matching reads in a row.
+              const code = decodeImageData(img, [.5,.44,.56,.38,.62,.32,.68]);
+              if (code && code===last) return found(code);
               last = code;
-              if (!code && frames%4===0){ const q = decodeQR(img); if (q && typeof q==='string') return found(q); if (q) found(q); }
+              if (!zx && !code && frames%4===0){ const q = decodeQR(img); if (typeof q==='string') return found(q); }
             }
+            // No luck for a few seconds: also try reading the printed digits.
+            const waited = Date.now()-started;
+            if (waited>3500 && !ocrBusy){ if (waited<4500) status('Still looking… also trying to read the number under the bars.'); ocrFrame(true); }
           }
         }catch(e){}
-        timer = setTimeout(tick, det ? 150 : 90);
+        if (!stopped) timer = setTimeout(tick, 60);
       };
       tick();
     }catch(e){
@@ -1828,31 +1986,55 @@ function openScanner(onFood){
         : 'The live camera needs the app served over HTTPS. ' + tip);
     }
   })();
+  const photo = ()=>{ scanPhotoCallback = async file=>{
+      status('Reading barcode…'); const code = await decodeImageFile(file, status);
+      if (typeof code==='string') found(code);
+      else if (code) found(code);
+      else status('Couldn’t read the bars or the number in that photo. Get closer so the barcode fills the picture, or type the number above.'); };
+    $('#barcodePhotoInput').click(); };
   $('#modalPanel').onclick = async e=>{
     const x = e.target.closest('[data-x]')?.dataset.x; if (!x) return;
     if (x==='close') closeModal();
-    if (x==='photo'){ scanPhotoCallback = async file=>{
-        status('Reading barcode…'); const code = await decodeImageFile(file);
-        if (code) found(code); else status('Couldn’t read a barcode in that photo. Fill the frame with the barcode, keep it flat and sharp, or type the number.'); };
-      $('#barcodePhotoInput').click(); }
-    if (x==='manual'){ const code = normCode($('#bcManual').value);
-      if (![8,13].includes(code.length)) return status('Barcodes have 8, 12 or 13 digits.');
-      if (!eanChecksumOk(code)) toast('That number’s check digit looks off. Trying it anyway.');
-      found(code); }
+    if (x==='photo') photo();
+    if (x==='digits'){ if (stream && v.videoWidth) ocrFrame(false); else photo(); }
   };
-  $('#bcManual').onkeydown = e=>{ if (e.key==='Enter') $('[data-x="manual"]').click(); };
+  // Typing: as soon as the digits make a valid barcode, look it up.
+  const inp = $('#bcManual');
+  inp.oninput = ()=>{
+    const d = inp.value.replace(/\D/g,''), code = validCode(d);
+    if (code && d.length>=12) return found(code);           // 12/13 digits: unambiguous
+    if (d.length>13) status('That’s too many digits. Barcodes have 8, 12 or 13.');
+  };
+  inp.onkeydown = e=>{ if (e.key!=='Enter') return;
+    const d = inp.value.replace(/\D/g,''), code = validCode(d);
+    if (code) return found(code);
+    if (![8,12,13].includes(d.length)) return status('Barcodes have 8, 12 or 13 digits. Check the number and try again.');
+    toast('That number’s check digit looks off. Trying it anyway.'); found(normCode(d)); };
+  inp.onchange = ()=>{ const d = inp.value.replace(/\D/g,''); if (d.length===8 && validCode(d)) found(validCode(d)); };
 }
 let scanPhotoCallback = null;
 $('#barcodePhotoInput').addEventListener('change', e=>{ const f=e.target.files[0]; e.target.value=''; if (f && scanPhotoCallback) scanPhotoCallback(f); });
+/** Save a product found online as one of your foods, linked to its barcode. */
+async function saveScannedFood(f, code){
+  const old = state.custom.find(c=>c.barcode && normCode(c.barcode)===code);
+  const rec = {id: old ? old.id : 'c-'+uid(), name: f.name, aliases: [], label: f.label||'serving', g: f.g||0, barcode: code,
+    kcal: f.kcal||0, p: f.p||0, c: f.c||0, f: f.f||0, fib: f.fib||0, source: f.source||''};
+  await Store.put('foods', rec);
+  state.custom = state.custom.filter(c=>c.id!==rec.id).concat(rec); rebuildFoods();
+  return foodById(rec.id);
+}
 function handleBarcode(code, onFood){
   const food = ALL_FOODS.find(f=>f.barcode && normCode(f.barcode)===code);
   if (food){ closeModal(); toast(`Found: ${food.name}`); onFood(food); return; }
   if (onlineOn()){
-    // Unknown here: ask Open Food Facts automatically (sends only the barcode number).
+    // Unknown here: ask Open Food Facts right away (sends only the barcode number),
+    // save what it finds, and show the product ready to add.
     openModal(`<div class="panel-h"><h2>Looking up ${esc(code)}…</h2></div><p class="small">Checking Open Food Facts. Only the barcode number is sent.</p>`);
-    lookupBarcodeOnline(code).then(f=>{
+    lookupBarcodeOnline(code).then(async f=>{
       if (!f) throw new Error('not found');
-      openCustomFoodForm({...f, barcode:code}, food=>onFood(food), `Found on <b>Open Food Facts</b>. Check it against the label, then tap Save. Next scan of this product is instant and works offline.`);
+      const saved = await saveScannedFood(f, code);
+      closeModal(); toast(`Found: ${saved.name}`);
+      onFood(saved, `Found by barcode ${code} on Open Food Facts and saved to your foods. Tap Edit if the label says something different.`);
     }).catch(err=>{
       openCustomFoodForm({barcode:code, label:'serving'}, f=>onFood(f), `Barcode <b>${esc(code)}</b> ${err.message==='not found'?'isn’t in Open Food Facts yet':'couldn’t be looked up ('+esc(err.message)+')'}. Enter the values from the nutrition label once, and next time it’s instant.`);
     });
@@ -1860,7 +2042,7 @@ function handleBarcode(code, onFood){
   }
   openCustomFoodForm({barcode:code, label:'serving'}, f=>onFood(f),
     `New barcode <b>${esc(code)}</b>. Enter the values from the nutrition label once. Next time you scan it, it’s instant.`
-    + (onlineOn() ? `<div style="margin-top:8px"><button class="btn sm" data-x="offLookup">🌐 Look it up on Open Food Facts</button> <span class="small">Sends only the barcode number.</span><div class="small" id="offStatus"></div></div>` : ''));
+    + `<div class="small" style="margin-top:6px">Online lookups are off in Settings, so it can’t be looked up automatically.</div>`);
 }
 
 /* ---------------------------------------------------------------------
@@ -1886,13 +2068,13 @@ function coachSVG(mood, uidp='y'){
       <circle cx="${x+5*s}" cy="180" r="2.2" fill="#fff" opacity=".9"/>
       <path d="M${x-8} 182 Q${x} 186 ${x+8} 182" stroke="#bff7ef" stroke-width="2" fill="none" opacity=".7"/>
       ${lid}
-      <path d="${lash}" stroke="#241532" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-      <path d="M${outer} ${outerY} l${-7*s} -5" stroke="#241532" stroke-width="3" stroke-linecap="round"/>
+      <path d="${lash}" stroke="#10131c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+      <path d="M${outer} ${outerY} l${-7*s} -5" stroke="#10131c" stroke-width="3" stroke-linecap="round"/>
       <path d="M${x-12} 188 Q${x} 190 ${x+12} 187" stroke="#7b4b5a" stroke-width="1.6" fill="none" opacity=".7"/>
     </g>`;
   };
-  const eyeHappy = x => `<path d="M${x-15} 172 Q${x} 152 ${x+15} 172" stroke="#241532" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-    <path d="M${x+13} 166 l6 -4" stroke="#241532" stroke-width="3" stroke-linecap="round"/>`;
+  const eyeHappy = x => `<path d="M${x-15} 172 Q${x} 152 ${x+15} 172" stroke="#10131c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+    <path d="M${x+13} 166 l6 -4" stroke="#10131c" stroke-width="3" stroke-linecap="round"/>`;
   const eyes = mood==='happy' ? eyeHappy(124)+eyeHappy(176) : eyeOpen(124,false)+eyeOpen(176,true);
   const brows = {angry:'M106 146 L136 155 M194 146 L164 155', stern:'M108 144 Q122 139 136 143 M164 143 Q178 139 192 144', happy:'M108 141 Q122 133 136 139 M164 139 Q178 133 192 141'}[mood];
   const mouth = mood==='happy'
@@ -1902,53 +2084,65 @@ function coachSVG(mood, uidp='y'){
       : `<path d="M141 207 Q150 203 159 207" stroke="#8a2f45" stroke-width="3" fill="none" stroke-linecap="round"/>`;
   return `<svg viewBox="0 0 300 360" role="img" aria-label="Dr. Yuzu looking ${mood==='happy'?'pleased':mood==='angry'?'cross':'serious'}" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="${id('hair')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b4a92"/><stop offset=".55" stop-color="#4a3068"/><stop offset="1" stop-color="#2b1b40"/></linearGradient>
-    <radialGradient id="${id('iris')}" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#9ff5e6"/><stop offset=".45" stop-color="#1fb3a6"/><stop offset="1" stop-color="#0c4a55"/></radialGradient>
-    <linearGradient id="${id('skin')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde6da"/><stop offset="1" stop-color="#f6d3c1"/></linearGradient>
-    <linearGradient id="${id('coat')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#dbe4ee"/></linearGradient>
+    <linearGradient id="${id('hair')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3142"/><stop offset=".5" stop-color="#151925"/><stop offset="1" stop-color="#07080d"/></linearGradient>
+    <linearGradient id="${id('hairb')}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0a0c13"/><stop offset=".5" stop-color="#1c2232"/><stop offset="1" stop-color="#0a0c13"/></linearGradient>
+    <radialGradient id="${id('iris')}" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffd27a"/><stop offset=".45" stop-color="#d9532b"/><stop offset="1" stop-color="#5a1420"/></radialGradient>
+    <linearGradient id="${id('skin')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde8de"/><stop offset="1" stop-color="#f5d0bf"/></linearGradient>
+    <linearGradient id="${id('coat')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d8e1ec"/></linearGradient>
+    <linearGradient id="${id('dress')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a2340"/><stop offset=".6" stop-color="#241529"/><stop offset="1" stop-color="#160c19"/></linearGradient>
     <radialGradient id="${id('blush')}"><stop offset="0" stop-color="#ff8fa8" stop-opacity=".75"/><stop offset="1" stop-color="#ff8fa8" stop-opacity="0"/></radialGradient>
   </defs>
-  <!-- back hair -->
-  <path d="M84 150 Q70 58 150 50 Q230 58 216 150 Q222 250 252 360 L48 360 Q78 250 84 150Z" fill="url(#${id('hair')})"/>
-  <!-- neck + turtleneck + coat -->
-  <path d="M136 214 L164 214 L166 252 L134 252Z" fill="#efc7b3"/>
-  <path d="M60 360 Q64 282 112 262 Q130 252 136 246 L164 246 Q170 252 188 262 Q236 282 240 360Z" fill="#2a4a5e"/>
-  <path d="M128 238 Q150 250 172 238 L172 256 Q150 266 128 256Z" fill="#2f5670"/>
-  <path d="M52 360 Q56 284 110 262 L130 256 L148 330 L120 360Z" fill="url(#${id('coat')})" stroke="#c5d0dc" stroke-width="2"/>
-  <path d="M248 360 Q244 284 190 262 L170 256 L152 330 L180 360Z" fill="url(#${id('coat')})" stroke="#c5d0dc" stroke-width="2"/>
-  <path d="M110 262 L130 256 L140 300 L118 290Z" fill="#e7edf4"/><path d="M190 262 L170 256 L160 300 L182 290Z" fill="#e7edf4"/>
+  <!-- long black back hair (sways) -->
+  <g class="yz-hair"><path d="M80 120 Q66 30 150 26 Q234 30 220 120 Q228 210 256 300 Q268 340 262 360 L38 360 Q32 340 44 300 Q72 210 80 120Z" fill="url(#${id('hairb')})"/>
+  <path d="M70 230 Q60 290 50 350 M230 230 Q240 290 250 350" stroke="#3b4660" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></g>
+  <g class="yz-breathe">
+  <!-- neck -->
+  <path d="M139 168 L161 168 L163 202 L137 202Z" fill="#efc6b2"/>
+  <!-- fitted plum dress: curvy silhouette, V neckline -->
+  <path d="M137 196 Q116 200 98 208 Q84 216 84 240 Q83 264 98 282 Q112 298 118 318 Q112 340 104 360 L196 360 Q188 340 182 318 Q188 298 202 282 Q217 264 216 240 Q216 216 202 208 Q184 200 163 196 Z" fill="url(#${id('dress')})"/>
+  <path d="M137 197 L150 234 L163 197 Z" fill="url(#${id('skin')})"/>
+  <path d="M137 197 L150 234 L163 197" fill="none" stroke="#120914" stroke-width="2"/>
+  <ellipse cx="121" cy="250" rx="20" ry="13" fill="#7a5288" opacity=".35"/><ellipse cx="179" cy="250" rx="20" ry="13" fill="#7a5288" opacity=".35"/>
+  <path d="M102 268 Q122 284 144 272 M156 272 Q178 284 198 268" stroke="#0e0610" stroke-width="2" fill="none" stroke-linecap="round" opacity=".45"/>
+  <path d="M118 312 Q150 322 182 312 L183 324 Q150 334 117 324Z" fill="#b91c3c"/><rect x="143" y="313" width="14" height="14" rx="3" fill="#fbbf24" stroke="#92400e" stroke-width="1.5"/>
+  <!-- open white lab coat with sleeves -->
+  <path d="M98 206 Q66 218 58 262 Q50 310 48 360 L108 360 Q114 336 118 318 Q104 300 94 280 Q80 258 88 232 Q92 216 112 204Z" fill="url(#${id('coat')})" stroke="#b9c6d4" stroke-width="2"/>
+  <path d="M202 206 Q234 218 242 262 Q250 310 252 360 L192 360 Q186 336 182 318 Q196 300 206 280 Q220 258 212 232 Q208 216 188 204Z" fill="url(#${id('coat')})" stroke="#b9c6d4" stroke-width="2"/>
+  <path d="M112 204 L98 238 L90 232 Q92 216 112 204Z M188 204 L202 238 L210 232 Q208 216 188 204Z" fill="#e6edf5" stroke="#b9c6d4" stroke-width="1.5"/>
+  <path d="M70 250 Q62 300 66 352 M230 250 Q238 300 234 352" stroke="#c9d4e0" stroke-width="2" fill="none"/>
   <!-- stethoscope -->
-  <path d="M128 252 Q112 292 132 314 M172 252 Q188 292 168 314" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
-  <path d="M132 314 Q150 326 168 314" fill="none" stroke="#475569" stroke-width="4"/>
-  <circle cx="150" cy="330" r="8" fill="#cbd5e1" stroke="#475569" stroke-width="3"/>
-  <!-- pocket, pens, ID badge -->
-  <rect x="188" y="300" width="34" height="30" rx="4" fill="#eef2f7" stroke="#c5d0dc"/>
-  <rect x="194" y="288" width="4" height="18" rx="2" fill="#e11d48"/><rect x="201" y="291" width="4" height="15" rx="2" fill="#0ea5e9"/>
-  <rect x="80" y="300" width="36" height="22" rx="4" fill="#10b981"/><circle cx="90" cy="311" r="5" fill="#fff"/><rect x="98" y="307" width="13" height="3" rx="1.5" fill="#fff"/><rect x="98" y="313" width="9" height="3" rx="1.5" fill="#d1fae5"/>
-  <!-- face -->
+  <path d="M136 200 Q112 232 118 268 Q122 290 142 300 M164 200 Q188 232 182 268" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="148" cy="304" r="7.5" fill="#cbd5e1" stroke="#334155" stroke-width="3"/>
+  <!-- ID badge + pens -->
+  <rect x="62" y="296" width="34" height="22" rx="4" fill="#e11d48"/><circle cx="72" cy="307" r="5" fill="#fff"/><rect x="80" y="303" width="12" height="3" rx="1.5" fill="#fff"/><rect x="80" y="309" width="8" height="3" rx="1.5" fill="#fecdd3"/>
+  <rect x="222" y="282" width="4" height="18" rx="2" fill="#0ea5e9"/><rect x="229" y="285" width="4" height="15" rx="2" fill="#111827"/>
+  <!-- head (gently tilts) -->
+  <g class="yz-head"><g transform="translate(30 -6) scale(.8)">
   <path d="M100 150 Q100 208 150 234 Q200 208 200 150 Q200 98 150 98 Q100 98 100 150Z" fill="url(#${id('skin')})"/>
   <ellipse cx="114" cy="196" rx="15" ry="8" fill="url(#${id('blush')})"/><ellipse cx="186" cy="196" rx="15" ry="8" fill="url(#${id('blush')})"/>
   <path d="M108 193 l4 -6 M114 194 l4 -6 M120 194 l4 -6 M180 194 l4 -6 M186 194 l4 -6 M192 193 l4 -6" stroke="#f17d96" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
-  ${eyes}
-  <path d="${brows}" stroke="#3b2552" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <g class="${mood==='happy'?'':'yz-blink'}">${eyes}</g>
+  <path d="${brows}" stroke="#141826" stroke-width="3.2" fill="none" stroke-linecap="round"/>
   <path d="M150 186 l-2 7 l3 0" stroke="#d9a28c" stroke-width="1.8" fill="none" stroke-linecap="round"/>
   ${mouth}
-  <!-- glasses (thin red half-rims) -->
+  <circle cx="171" cy="213" r="1.6" fill="#3a2a2a" opacity=".8"/>
+  <!-- thin red half-rim glasses -->
   <path d="M104 156 Q124 150 144 156 L142 178 Q124 186 106 178Z" fill="#fff" fill-opacity=".08" stroke="#e11d48" stroke-width="2.4"/>
   <path d="M156 156 Q176 150 196 156 L194 178 Q176 186 158 178Z" fill="#fff" fill-opacity=".08" stroke="#e11d48" stroke-width="2.4"/>
   <path d="M144 158 Q150 154 156 158" stroke="#e11d48" stroke-width="2.4" fill="none"/>
-  <!-- front hair: bangs, side locks, ahoge, highlights -->
-  <path d="M96 160 Q88 86 150 80 Q212 86 204 160 Q198 132 186 116 L182 140 Q172 118 160 108 L156 134 Q146 112 134 108 L128 136 Q118 116 112 118 Q104 134 96 160Z" fill="url(#${id('hair')})"/>
-  <path d="M100 136 Q84 190 92 262 Q100 236 108 210 Q104 176 112 140Z" fill="url(#${id('hair')})"/>
-  <path d="M200 136 Q216 190 208 262 Q200 236 192 210 Q196 176 188 140Z" fill="url(#${id('hair')})"/>
-  <path d="M150 82 Q140 56 160 46 Q150 62 162 74" fill="none" stroke="#4a3068" stroke-width="5" stroke-linecap="round"/>
-  <path d="M112 100 Q150 84 188 100" stroke="#b79ad8" stroke-width="5" fill="none" stroke-linecap="round" opacity=".55"/>
-  <path d="M96 210 Q94 236 96 250 M204 210 Q206 236 204 250" stroke="#8e6db8" stroke-width="3" fill="none" stroke-linecap="round" opacity=".6"/>
+  <!-- front hair: blunt-ish bangs with pointed tips, long side locks, blue sheen -->
+  <path d="M94 164 Q84 84 150 76 Q216 84 206 164 Q200 132 190 114 L186 146 Q176 118 164 106 L158 138 Q148 112 138 106 L126 140 Q120 118 112 116 Q102 136 94 164Z" fill="url(#${id('hair')})"/>
+  <path d="M100 132 Q78 200 86 300 Q96 266 106 226 Q102 180 112 140Z" fill="url(#${id('hair')})"/>
+  <path d="M200 132 Q222 200 214 300 Q204 266 194 226 Q198 180 188 140Z" fill="url(#${id('hair')})"/>
+  <path d="M112 98 Q150 82 188 98" stroke="#7d8fb3" stroke-width="5" fill="none" stroke-linecap="round" opacity=".55"/>
+  <path d="M92 220 Q90 250 92 276 M208 220 Q210 250 208 276" stroke="#4b5878" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>
   <!-- medical cross hair clip -->
   <g transform="translate(186 104) rotate(18)"><rect x="-11" y="-4" width="22" height="8" rx="2.5" fill="#fb7185"/><rect x="-4" y="-11" width="8" height="22" rx="2.5" fill="#fb7185"/><rect x="-7" y="-1.5" width="14" height="3" rx="1.5" fill="#fff"/><rect x="-1.5" y="-7" width="3" height="14" rx="1.5" fill="#fff"/></g>
-  ${mood==='angry'?'<g stroke="#ef4444" stroke-width="4" fill="none" stroke-linecap="round"><path d="M226 88 q8 0 8 -8"/><path d="M244 80 q0 8 8 8"/><path d="M244 106 q0 -8 8 -8"/><path d="M226 98 q8 0 8 8"/></g>':''}
-  ${mood==='happy'?'<path d="M236 92 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4Z" fill="#fbbf24"/><path d="M62 120 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z" fill="#f9a8d4"/>':''}
-  ${mood==='stern'?'<path d="M222 132 q6 10 0 16 q-6 -6 0 -16Z" fill="#7dd3fc" opacity=".85"/>':''}
+  </g></g>
+  </g>
+  ${mood==='angry'?'<g stroke="#ef4444" stroke-width="4" fill="none" stroke-linecap="round"><path d="M226 70 q8 0 8 -8"/><path d="M244 62 q0 8 8 8"/><path d="M244 88 q0 -8 8 -8"/><path d="M226 80 q8 0 8 8"/></g>':''}
+  ${mood==='happy'?'<path d="M238 74 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4Z" fill="#fbbf24"/><path d="M58 104 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z" fill="#f9a8d4"/>':''}
+  ${mood==='stern'?'<path d="M216 110 q6 10 0 16 q-6 -6 0 -16Z" fill="#7dd3fc" opacity=".85"/>':''}
 </svg>`;
 }
 /** Every line that fits today's log, most urgent first. Each has a tough + sweet version. */
@@ -2079,7 +2273,13 @@ function fdcFood(f){
 }
 async function lookupBarcodeOnline(code){
   const j = await fetchJSON(`${OFF_URL}/api/v2/product/${encodeURIComponent(code)}.json?fields=code,product_name,brands,serving_size,serving_quantity,nutriments`);
-  return (j.status===1 && j.product) ? offProduct(j.product, code) : null;
+  if (j.status===1 && j.product) return offProduct(j.product, code);
+  // US products are often filed under their 12-digit UPC: try that too.
+  if (code.length===13 && code[0]==='0'){
+    const k = await fetchJSON(`${OFF_URL}/api/v2/product/${code.slice(1)}.json?fields=code,product_name,brands,serving_size,serving_quantity,nutriments`);
+    if (k.status===1 && k.product) return offProduct(k.product, code);
+  }
+  return null;
 }
 async function searchOnline(q){
   const key = (state.settings.fdcKey || '').trim() || 'DEMO_KEY';
@@ -2181,10 +2381,20 @@ const Sync = {
     if (!r.ok) throw new Error('Drive error '+r.status);
     return r;
   },
-  async findFile(){
-    const q = encodeURIComponent(`name='${SYNC_FILE}'`);
-    const j = await (await this.api(`/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`)).json();
-    return j.files && j.files[0];
+  /** Every copy of the sync file (normally one; two devices syncing for the very
+      first time at the same moment can each create one, so all are merged). */
+  async findFiles(){
+    const q = encodeURIComponent(`name='${SYNC_FILE}' and trashed=false`);
+    const j = await (await this.api(`/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc&pageSize=20`)).json();
+    return j.files || [];
+  },
+  /** This device's id and a readable name ("iPhone · Safari"), shown in the device list. */
+  device(){
+    let id; try{ id = localStorage.getItem('ct-dev'); if (!id){ id = uid(); localStorage.setItem('ct-dev', id); } }catch(e){ id = 'tmp'; }
+    const ua = navigator.userAgent, os = /iPhone/.test(ua)?'iPhone':/iPad/.test(ua)?'iPad':/Android/.test(ua)?'Android':/Mac/.test(ua)?'Mac':/Windows/.test(ua)?'Windows':/Linux/.test(ua)?'Linux':'Device';
+    const br = /EdgA?\//.test(ua)?'Edge':/CriOS|Chrome\//.test(ua)?'Chrome':/FxiOS|Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'browser';
+    const app = (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone) ? ' (home-screen app)' : '';
+    return {id, name: `${os} · ${br}${app}`};
   },
   async upload(id, text){
     if (id) return this.api(`/upload/drive/v3/files/${id}?uploadType=media`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:text});
@@ -2199,16 +2409,23 @@ const Sync = {
       const pass = this.pass(); if (!pass) throw new Error('Set your sync passphrase first');
       if (!this.hasToken()){ if (!interactive) throw new Error('Tap “Sync now” to sign in to Google again'); this.status('Signing in to Google…'); await this.signIn(); }
       this.status('Syncing…');
-      const file = await this.findFile();
-      if (file){
-        const enc = await (await this.api(`/drive/v3/files/${file.id}?alt=media`)).text();
+      const files = await this.findFiles(), before = state.entries.length;
+      let devices = {};
+      for (const f of files){
+        const enc = await (await this.api(`/drive/v3/files/${f.id}?alt=media`)).text();
         const remote = await decryptJSON(enc, pass);          // throws on wrong passphrase
         await mergeSnapshot(remote);
+        for (const [k,d] of Object.entries(remote.devices||{})) if (!devices[k] || d.at > devices[k].at) devices[k] = d;
       }
-      const snap = await buildSnapshot(!!state.settings.sync.photos);
-      await this.upload(file && file.id, await encryptJSON(snap, pass));
+      const me = this.device();
+      devices[me.id] = {name: me.name, at: Date.now(), entries: state.entries.length};
+      const snap = await buildSnapshot(!!state.settings.sync.photos); snap.devices = devices;
+      await this.upload(files[0] && files[0].id, await encryptJSON(snap, pass));
+      for (const f of files.slice(1)) await this.api(`/drive/v3/files/${f.id}`, {method:'DELETE'}).catch(()=>{});
+      state.syncDevices = devices; try{ localStorage.setItem('ct-devs', JSON.stringify(devices)); }catch(e){}
       state.settings.sync.last = Date.now(); await saveKV('settings', state.settings, true);
-      this.status('Synced ' + new Date().toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}));
+      const got = state.entries.length - before;
+      this.status('Synced ' + new Date().toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) + (got>0 ? ` · ${got} new from your other devices` : ''));
       render();
     }catch(e){ if (/401|expired/.test(e.message)){ this.token=null; try{ localStorage.removeItem('ct-gtok'); }catch(x){} } this.status('Not synced: ' + e.message); if (interactive) toast(e.message); }
     finally{ this.busy = false; renderSyncBar(); if (this.again){ this.again = false; setTimeout(()=>this.run(), 500); } }
@@ -2302,9 +2519,20 @@ function syncCardHTML(){
     <label class="row small" style="margin-top:6px"><input type="checkbox" id="syncRemember" style="width:auto" ${s.remember!==false?'checked':''}> Remember passphrase on this device (otherwise only until you close the app)</label>
     <label class="row small"><input type="checkbox" id="syncPhotos" style="width:auto" ${s.photos?'checked':''}> Include photos (larger, slower sync)</label>
     <p class="muted small" id="syncStatus">${esc(state.syncStatus || (s.last ? 'Last synced ' + new Date(s.last).toLocaleString() : 'Not synced yet'))}</p>
+    ${syncDevicesHTML()}
     <div class="row wrapr"><button class="btn primary" data-action="syncNow">🔄 Sync now</button>${Sync.token?'<button class="btn" data-action="syncSignOut">Sign out of Google</button>':''}</div>
     <p class="muted small">If you forget the passphrase, the Drive copy can’t be opened by anyone, including you. Your on-device data stays safe either way.</p>`:''}
   </div>`;
+}
+/** Which devices have put their data on Drive, when, and how many log entries each had. */
+function syncDevicesHTML(){
+  let d = state.syncDevices; if (!d){ try{ d = JSON.parse(localStorage.getItem('ct-devs')||'null'); }catch(e){} }
+  const me = Sync.device().id, list = Object.entries(d||{}).sort((a,b)=>b[1].at-a[1].at);
+  const when = t=> new Date(t).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'});
+  return `<div class="small" style="margin:6px 0"><b>Devices on this Drive copy</b> (this one has ${state.entries.length} log entries)
+    ${list.length ? '<ul style="margin:4px 0 0 18px;padding:0">' + list.map(([k,x])=>`<li>${esc(x.name)}${k===me?' <b>(this device)</b>':''}: synced ${when(x.at)}, ${x.entries} entries</li>`).join('') + '</ul>'
+      : '<div class="muted">None yet. Tap Sync now.</div>'}
+    <div class="muted" style="margin-top:4px">If your phone isn’t listed, its data hasn’t reached Drive yet: open the app on the phone and tap Sync now there.</div></div>`;
 }
 async function handleSyncClick(e){
   const id = e.target.id, a = e.target.closest('[data-action]')?.dataset.action, s = state.settings.sync;
