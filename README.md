@@ -36,3 +36,6 @@ One-time setup: you need a free Google OAuth Client ID.
 - Meal times, goals defaults: `mealForNow()` and `DEFAULT_SETTINGS`.
 
 Calorie values are estimates from typical reference data. Check labels for branded foods.
+
+## Account login and sync
+Settings → Account: sign in with Google or an email and password on each device. Every change goes to your own private space in the app's Firebase project (Firestore `users/<uid>/rows`) and appears on your other signed-in devices within seconds. The on-device copy stays the working copy, so the app works offline and catches up when you reconnect. Photos stay on the device they were taken on. Firestore rules allow each signed-in user to read and write only their own rows. The Firebase SDK is bundled as `vendor/firebase.js` (Apache-2.0). When an account config is present, it replaces the older encrypted Google Drive sync.
