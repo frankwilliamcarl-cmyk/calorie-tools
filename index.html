@@ -2361,7 +2361,8 @@ const Cloud = {
       await this.firstSync();
       this.unsub = FB.listen((rows, mine)=>{ if (!mine) this.apply(rows); }, e=>this.setStatus('Sync stopped: ' + e.message, true));
       this.setStatus('Synced');
-    }catch(e){ this.setStatus('Sync problem: ' + (e.code==='permission-denied' ? 'the database rules block this account (check step 5 of the setup)' : e.message), true); }
+    }catch(e){ this.setStatus('Sync problem: ' + (e.code==='permission-denied' ? 'the database rules block this account (check step 5 of the setup)' : e.message) + '. Retrying…', true);
+      clearTimeout(this.retry); this.retry = setTimeout(()=>{ if (this.user===u) this.userChanged(u); }, 15000); }
     if (state.view==='settings') renderSettings();
   },
   row(s, k, obj, t){ return {id: s + '~' + k, s, k: String(k), t: t || stamp(obj) || 1, d: obj==null ? null : JSON.stringify(obj)}; },
