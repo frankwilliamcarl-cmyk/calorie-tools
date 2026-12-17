@@ -6,11 +6,11 @@
 <title>Calorie Tools · Private Calorie Tracker</title>
 <meta name="claude:search" content="A private calorie and macro tracker that runs entirely in the browser. Snap or upload a meal photo and describe the food in plain words, or scan a product barcode, and it estimates calories, protein, carbs and fat from a built-in food list. Shows daily totals against goals, charts, weight tracking and an illustrated cartoon doctor coach who comments on the day. Similar to a food diary or macro counter app.">
 <meta name="description" content="A free, private calorie and macro tracker. Everything stays on your device.">
-<meta name="theme-color" content="#10b981">
+<meta name="theme-color" content="#111111">
 <!-- Privacy: this page loads nothing from the internet (no fonts, CDNs or analytics). The only outside requests are the optional 🌐 lookups you tap, which send just a search term or barcode. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov https://www.googleapis.com https://accounts.google.com https://*.googleapis.com https://*.firebaseapp.com; frame-src https://accounts.google.com https://*.firebaseapp.com; manifest-src 'self'; worker-src 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov https://www.googleapis.com https://accounts.google.com https://*.googleapis.com https://*.firebaseapp.com https://api.anthropic.com; frame-src https://accounts.google.com https://*.firebaseapp.com; manifest-src 'self'; worker-src 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310b981'/%3E%3Ccircle cx='32' cy='34' r='17' fill='none' stroke='white' stroke-width='5'/%3E%3Ccircle cx='32' cy='34' r='7' fill='white'/%3E%3C/svg%3E">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -19,27 +19,32 @@
 /* =====================================================================
    THEME — edit these variables to restyle the whole app.
    ===================================================================== */
+@font-face{font-family:"Courier Prime";src:url(vendor/fonts/courier-prime-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Courier Prime";src:url(vendor/fonts/courier-prime-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:"Special Elite";src:url(vendor/fonts/special-elite-latin-400-normal.woff2) format("woff2");font-display:swap}
+/* Black + yellow. Light mode = yellow on paper white, dark mode = yellow on black. */
 :root{
-  --bg:#f4f6f8; --card:#ffffff; --card2:#f8fafc; --text:#0f172a; --muted:#64748b; --line:#e2e8f0;
-  --accent:#10b981; --accent-ink:#ffffff; --danger:#ef4444; --warn:#f59e0b;
-  --kcal:#10b981; --protein:#6366f1; --carbs:#f59e0b; --fat:#ec4899; --fiber:#14b8a6; --weight:#0ea5e9;
-  --radius:16px; --shadow:0 1px 2px rgba(15,23,42,.06),0 4px 16px rgba(15,23,42,.06);
+  --bg:#f5f2e8; --card:#ffffff; --card2:#faf7ee; --text:#111111; --muted:#6b6658; --line:#e4dcc4;
+  --accent:#ffd000; --accent-ink:#111111; --danger:#e5341d; --warn:#ff9f0a;
+  --kcal:#f2c200; --protein:#111111; --carbs:#c48a00; --fat:#7a7466; --fiber:#b9b19a; --weight:#111111;
+  --radius:14px; --shadow:0 1px 0 rgba(0,0,0,.06),0 6px 18px rgba(0,0,0,.06);
+  --mono:"Courier Prime","Courier New",ui-monospace,Menlo,Consolas,monospace; --type:"Special Elite","Courier Prime","Courier New",monospace;
   color-scheme: light;
 }
 html[data-theme="dark"]{
-  --bg:#0b0f14; --card:#141a22; --card2:#1a222c; --text:#e5e9f0; --muted:#94a3b8; --line:#263241;
-  --accent:#34d399; --accent-ink:#06281c; --kcal:#34d399; --protein:#818cf8; --carbs:#fbbf24; --fat:#f472b6; --fiber:#2dd4bf; --weight:#38bdf8;
-  --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
+  --bg:#0a0a0a; --card:#141414; --card2:#1c1c1a; --text:#f6f3e8; --muted:#a39f8f; --line:#2c2b26;
+  --accent:#ffd400; --accent-ink:#0a0a0a; --kcal:#ffd400; --protein:#f6f3e8; --carbs:#e0a100; --fat:#8f8a7a; --fiber:#5f5b50; --weight:#ffd400;
+  --shadow:0 1px 0 rgba(255,212,0,.05); color-scheme: dark;
 }
 @media (prefers-color-scheme: dark){
   html[data-theme="auto"]{
-    --bg:#0b0f14; --card:#141a22; --card2:#1a222c; --text:#e5e9f0; --muted:#94a3b8; --line:#263241;
-    --accent:#34d399; --accent-ink:#06281c; --kcal:#34d399; --protein:#818cf8; --carbs:#fbbf24; --fat:#f472b6; --fiber:#2dd4bf; --weight:#38bdf8;
-    --shadow:0 1px 2px rgba(0,0,0,.4); color-scheme: dark;
+    --bg:#0a0a0a; --card:#141414; --card2:#1c1c1a; --text:#f6f3e8; --muted:#a39f8f; --line:#2c2b26;
+    --accent:#ffd400; --accent-ink:#0a0a0a; --kcal:#ffd400; --protein:#f6f3e8; --carbs:#e0a100; --fat:#8f8a7a; --fiber:#5f5b50; --weight:#ffd400;
+    --shadow:0 1px 0 rgba(255,212,0,.05); color-scheme: dark;
   }
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 var(--mono);letter-spacing:-.2px;-webkit-text-size-adjust:100%}
 body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
@@ -47,7 +52,8 @@ button{cursor:pointer}
 .muted{color:var(--muted)} .small{font-size:12.5px} .right{text-align:right}
 .row{display:flex;align-items:center;gap:8px} .row.wrapr{flex-wrap:wrap} .grow{flex:1;min-width:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px;margin:12px 0}
-.card h3{margin:0 0 8px;font-size:15px}
+.card h3{margin:0 0 8px;font-size:16px;font-family:var(--type);font-weight:400;letter-spacing:.3px}
+h1,h2,.brand{font-family:var(--type);font-weight:400}
 .btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:9px 14px;font-weight:600}
 .btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .btn.danger{background:var(--danger);color:#fff;border-color:transparent}
@@ -73,8 +79,8 @@ label.f{display:block;font-size:12px;color:var(--muted);margin:8px 0 3px}
 header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .topbar{display:flex;align-items:center;gap:8px;padding:8px 0 4px}
 .brand{font-weight:800;font-size:17px;letter-spacing:-.2px;display:flex;align-items:center;gap:8px}
-.brand .dot{width:22px;height:22px;border-radius:7px;background:var(--accent);display:inline-grid;place-items:center}
-.brand .dot::after{content:"";width:9px;height:9px;border:2.5px solid #fff;border-radius:50%}
+.brand .dot{width:26px;height:26px;border-radius:8px;background:url(icon-192.png) center/cover;display:inline-block}
+
 .lock{font-size:11px;font-weight:600;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 40%,transparent);border-radius:999px;padding:1px 8px}
 .daynav{display:flex;align-items:center;gap:4px}
 .daynav input[type=date]{width:auto;padding:4px 8px;font-weight:600;background:transparent;border-color:transparent;text-align:center}
@@ -84,7 +90,7 @@ header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--b
 .bar{height:9px;background:var(--card2);border:1px solid var(--line);border-radius:999px;overflow:hidden}
 .bar > i{display:block;height:100%;border-radius:999px;transition:width .3s}
 .macros{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px}
-.macro .lbl{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+.macro .lbl{display:flex;justify-content:space-between;gap:4px;font-size:10.5px;color:var(--muted);white-space:nowrap}
 .macro .lbl b{color:var(--text);font-weight:700}
 .macro .bar{height:6px}
 
@@ -92,7 +98,9 @@ header.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--b
 nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 nav.tabs .wrap{display:grid;grid-template-columns:repeat(5,1fr);align-items:end}
 nav.tabs button{border:none;background:none;padding:8px 0 10px;font-size:11px;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px}
-nav.tabs button .i{font-size:20px;line-height:1}
+nav.tabs button .i{line-height:0}
+nav.tabs svg{width:24px;height:24px}
+nav.tabs .fab svg{width:28px;height:28px}
 nav.tabs button.on{color:var(--accent);font-weight:700}
 nav.tabs .fab{width:58px;height:58px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:26px;margin:-22px auto 6px;box-shadow:0 6px 18px color-mix(in srgb,var(--accent) 45%,transparent);display:grid;place-items:center;padding:0}
 
@@ -145,7 +153,7 @@ nav.tabs .fab{width:58px;height:58px;border-radius:50%;background:var(--accent);
 canvas.chart{width:100%;height:190px;display:block}
 .legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:4px;flex-wrap:wrap}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
-#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 14px;border-radius:12px;z-index:80;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:92vw}
+#toast{z-index:60;position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0f172a;color:#fff;padding:10px 14px;border-radius:12px;z-index:80;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.25);max-width:92vw}
 #toast[hidden]{display:none}
 #toast button{background:none;border:none;color:#6ee7b7;font-weight:700}
 .banner{background:color-mix(in srgb,var(--warn) 18%,var(--card));border:1px solid color-mix(in srgb,var(--warn) 50%,var(--line));border-radius:12px;padding:10px 12px;margin:10px 0;font-size:13px}
@@ -156,16 +164,7 @@ canvas.chart{width:100%;height:190px;display:block}
 html[data-theme="dark"] .coach-av{background:linear-gradient(160deg,#3b1d2e,#172554)}
 @media (prefers-color-scheme: dark){html[data-theme="auto"] .coach-av{background:linear-gradient(160deg,#3b1d2e,#172554)}}
 .coach-av svg{width:100%;height:100%;display:block}
-/* Dr. Yuzu idle animation: breathing, hair sway, head tilt, blinking */
-.yz-breathe{animation:yzb 4.2s ease-in-out infinite;transform-origin:150px 360px}
-.yz-hair{animation:yzh 5.5s ease-in-out infinite;transform-origin:150px 40px}
-.yz-head{animation:yzhd 7s ease-in-out infinite;transform-origin:150px 175px}
-.yz-blink{animation:yzbl 4.8s infinite;transform-box:fill-box;transform-origin:center}
-@keyframes yzb{50%{transform:scale(1.012,1.02)}}
-@keyframes yzh{50%{transform:rotate(1.4deg) skewX(-1deg)}}
-@keyframes yzhd{30%{transform:rotate(-2deg)}70%{transform:rotate(1.5deg)}}
-@keyframes yzbl{0%,93%,100%{transform:scaleY(1)}96%{transform:scaleY(.08)}}
-@media (prefers-reduced-motion: reduce){.yz-breathe,.yz-hair,.yz-head,.yz-blink{animation:none}}
+
 .bubble{flex:1;min-width:0;position:relative;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 13px}
 .coach .bubble::before{content:"";position:absolute;left:-8px;top:50%;width:14px;height:14px;background:var(--card2);border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateY(-50%) rotate(45deg)}
 .coach.angry .bubble::before{border-color:color-mix(in srgb,var(--danger) 60%,var(--line))}
@@ -184,6 +183,63 @@ html[data-theme="dark"] .coach-av{background:linear-gradient(160deg,#3b1d2e,#172
 @media (max-width:520px){.lock{display:none}.brand{font-size:15px}.daynav input[type=date]{max-width:132px;padding:4px 2px;font-size:14px}.iconbtn{padding:6px 6px}}
 html,body{overflow-x:hidden}
 @media (max-width:420px){.macros{gap:6px}.tiles{grid-template-columns:repeat(2,1fr)}.mgrid{grid-template-columns:repeat(3,1fr)}}
+/* ---- Dr. Yuzu: corner portrait, speech bubble, game-style idle animation ---- */
+.yz .m-open{display:none}
+.yz-wrap.talking .yz .m-open{display:inline;animation:yzflap .22s steps(1) infinite}
+.yz-wrap.talking .yz .m-closed{animation:yzflap .22s steps(1) infinite reverse}
+@keyframes yzflap{0%{opacity:1}50%{opacity:0}}
+.yz-bob{animation:yzbob 2.6s ease-in-out infinite;transform-origin:100px 200px}
+@keyframes yzbob{50%{transform:translateY(2.5px) scale(1.006,.994)}}
+.yz-breathe{animation:yzbr 3.4s ease-in-out infinite;transform-origin:100px 204px}
+@keyframes yzbr{50%{transform:scaleY(1.018)}}
+.yz-head{animation:yztilt 6.5s ease-in-out infinite;transform-origin:100px 130px}
+@keyframes yztilt{25%{transform:rotate(-2.2deg)}65%{transform:rotate(1.6deg)}}
+.yz-hairb{animation:yzsway 4.2s ease-in-out infinite;transform-origin:100px 30px}
+.yz-lockL{animation:yzsway 3.1s ease-in-out infinite;transform-origin:66px 80px}
+.yz-lockR{animation:yzsway 3.1s ease-in-out .4s infinite reverse;transform-origin:134px 80px}
+@keyframes yzsway{50%{transform:rotate(2.2deg)}}
+.yz-ahoge{animation:yzahoge 1.8s ease-in-out infinite;transform-origin:102px 36px}
+@keyframes yzahoge{50%{transform:rotate(-9deg)}}
+.yz-blink{animation:yzblink 5.3s infinite;transform-origin:100px 100px}
+@keyframes yzblink{0%,90%,94%,100%{transform:scaleY(1)}92%{transform:scaleY(.06)}96%{transform:scaleY(1)}97.5%{transform:scaleY(.06)}}
+.yz-emote{animation:yzpop .5s cubic-bezier(.3,1.8,.5,1) both, yzthrob 1.2s ease-in-out .5s infinite;transform-box:fill-box;transform-origin:center}
+@keyframes yzpop{from{transform:scale(0)}to{transform:scale(1)}}
+@keyframes yzthrob{50%{transform:scale(1.15)}}
+.yz.angry .yz-bob{animation:yzshake .09s linear 6, yzbob 2.6s ease-in-out .6s infinite}
+@keyframes yzshake{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+.yz-wrap{position:fixed;right:12px;bottom:calc(88px + env(safe-area-inset-bottom));z-index:35;display:flex;align-items:flex-end;gap:8px;flex-direction:row-reverse;pointer-events:none}
+.yz-pfp{pointer-events:auto;width:64px;height:64px;border-radius:50%;overflow:hidden;border:3px solid var(--accent);background:#fff8d6;box-shadow:0 4px 14px rgba(0,0,0,.25);padding:0;flex:none}
+.yz-pfp.pop{animation:yzjump .55s cubic-bezier(.3,1.6,.5,1)}
+@keyframes yzjump{0%{transform:scale(1)}30%{transform:scale(1.18,.86) translateY(4px)}60%{transform:scale(.92,1.1) translateY(-6px)}100%{transform:scale(1)}}
+.yz-pfp svg{width:100%;height:100%;display:block}
+.yz-bubble{pointer-events:auto;max-width:min(270px,calc(100vw - 100px));background:var(--card);color:var(--text);border:2px solid var(--text);border-radius:14px 14px 4px 14px;padding:9px 12px;font-size:14px;line-height:1.35;box-shadow:4px 4px 0 var(--accent);margin-bottom:28px;animation:yzbub .35s cubic-bezier(.3,1.5,.5,1)}
+.yz-bubble b{font-family:var(--type);font-weight:400;display:block;font-size:12px;color:var(--muted)}
+.yz-wrap.angry .yz-bubble{border-color:var(--danger);box-shadow:4px 4px 0 var(--danger)}
+@keyframes yzbub{from{transform:scale(.6) translateX(30px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.yz *,.yz-pfp.pop,.yz-bubble{animation:none!important}}
+/* ---- Today: action buttons + compact meal boxes ---- */
+.acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
+.acts button{border:2px solid var(--text);background:var(--card);border-radius:14px;padding:10px 4px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;font-weight:700;box-shadow:3px 3px 0 var(--text)}
+.acts button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--text)}
+.acts button.primary{background:var(--accent);color:var(--accent-ink)}
+.acts svg,.ico{width:24px;height:24px}
+.meals{display:grid;grid-template-columns:repeat(var(--n,3),1fr);gap:8px}
+.mbox{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 8px 8px;text-align:left;min-height:104px;display:flex;flex-direction:column;gap:2px;box-shadow:var(--shadow)}
+.mbox .mh{display:flex;align-items:center;gap:5px;font-family:var(--type);font-size:13px}
+.mbox .mh svg{width:16px;height:16px;flex:none}
+.mbox .kc{font-size:22px;font-weight:700;line-height:1.1;margin-top:4px}
+.mbox .kc small{font-size:11px;font-weight:400;color:var(--muted)}
+.mbox .sub{font-size:11px;color:var(--muted)}
+.mbox.has{border-color:var(--accent);box-shadow:inset 0 -4px 0 var(--accent)}
+.mbox .add{position:absolute;right:6px;bottom:6px;width:26px;height:26px;border-radius:8px;border:none;background:var(--accent);color:var(--accent-ink);font-weight:700;font-size:16px;line-height:1;padding:0}
+.mbox .hide{position:absolute;right:2px;top:2px;border:none;background:none;color:var(--muted);font-size:14px;padding:4px 6px;line-height:1}
+.listen{text-align:center;padding:18px 6px}
+.listen .mic{width:84px;height:84px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;margin:6px auto 12px;animation:yzthrob 1.1s ease-in-out infinite;border:none}
+.listen .mic svg{width:40px;height:40px}
+.listen .heard{min-height:48px;font-size:16px}
+.ai-note{border:2px dashed var(--accent);border-radius:12px;padding:8px 10px;margin:8px 0;font-size:13px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -212,11 +268,11 @@ html,body{overflow-x:hidden}
 <!-- ===================== BOTTOM NAV ===================== -->
 <nav class="tabs">
   <div class="wrap">
-    <button data-view="today" class="on"><span class="i">🍽️</span>Today</button>
-    <button data-view="foods"><span class="i">🔎</span>Foods</button>
-    <button class="fab" data-action="openAdd" aria-label="Log food">＋</button>
-    <button data-view="progress"><span class="i">📈</span>Progress</button>
-    <button data-view="settings"><span class="i">⚙️</span>Settings</button>
+    <button data-view="today" class="on"><span class="i" data-ic="today"></span>Today</button>
+    <button data-view="foods"><span class="i" data-ic="foods"></span>Foods</button>
+    <button class="fab" data-action="openAdd" aria-label="Log food"><span data-ic="plus"></span></button>
+    <button data-view="progress"><span class="i" data-ic="progress"></span>Progress</button>
+    <button data-view="settings"><span class="i" data-ic="settings"></span>Settings</button>
   </div>
 </nav>
 
@@ -775,7 +831,8 @@ const SYNCED = new Set(['entries','foods','weights']);
    --------------------------------------------------------------------- */
 const MEALS = [['breakfast','Breakfast','🍳'],['lunch','Lunch','🥗'],['dinner','Dinner','🍲'],['snacks','Snacks','🍎']];
 const DEFAULT_SETTINGS = {goals:{kcal:2000,p:150,c:200,f:65,fib:30}, weightUnit:'lb', theme:'auto', showFiber:true, online:true, fdcKey:'', sync:{on:false, clientId:'', photos:false, remember:true, last:0},
-  coach:{on:true, tone:'tough', notify:false, times:{breakfast:'09:30', lunch:'13:30', dinner:'19:30', evening:'21:00'}}};
+  coach:{on:true, tone:'tough', notify:false, nag:'relentless', times:{breakfast:'09:30', lunch:'13:30', dinner:'19:30', evening:'21:00'}},
+  mealsShown:{breakfast:true, lunch:true, dinner:true, snacks:false}};
 const state = {
   view:'today', date:dstr(new Date()), range:7, foodTab:'all', foodCat:'',
   entries:[], custom:[], weights:[], favorites:[], learned:{}, deleted:{},
@@ -868,28 +925,38 @@ function renderSummary(){
    --------------------------------------------------------------------- */
 function renderToday(){
   const list = dayEntries(state.date);
-  let html = state.persistent ? '' : `<div class="banner">⚠️ This browser is blocking on-device storage here, so entries will be lost when you close the page. Download the file and open it directly in your browser to keep your data.</div>`;
-  html += coachCard();
-  html += `<div class="actions"><button class="btn primary" data-action="snap">📷 Snap a meal</button><button class="btn" data-action="describe">✍️ Describe</button></div>
-  <div class="actions" style="grid-template-columns:1fr;margin-top:8px"><button class="btn" data-action="scan">▦ Scan a barcode</button></div>`;
+  let html = state.persistent ? '' : `<div class="banner">This browser is blocking on-device storage here, so entries will be lost when you close the page.</div>`;
+  html += `<div class="acts"><button class="primary" data-action="snap">${ic('camera')}Snap</button><button data-action="voice">${ic('mic')}Voice</button>
+    <button data-action="describe">${ic('pen')}Type</button><button data-action="scan">${ic('barcode')}Scan</button></div>`;
+  const meals = shownMeals(state.date);
+  html += `<div class="meals" style="--n:${meals.length}">${meals.map(([key,label])=>{
+    const items = list.filter(e=>e.meal===key), t = totals(items);
+    return `<div class="mbox ${items.length?'has':''}" data-action="openMeal" data-meal="${key}" role="button" tabindex="0">
+      <div class="mh">${ic(MEAL_ICON[key])}${label}</div>
+      <div class="kc">${fmt(t.kcal)} <small>kcal</small></div>
+      <div class="sub">${items.length ? `${items.length} item${items.length>1?'s':''} · P ${fmt(t.p)}` : 'Nothing yet'}</div>
+      ${items.length ? '' : `<button class="hide" data-action="hideMeal" data-meal="${key}" aria-label="Hide ${label}" title="Hide ${label}">✕</button>`}
+      <button class="add" data-action="addTo" data-meal="${key}" aria-label="Add to ${label}">+</button></div>`; }).join('')}</div>`;
   const quick = quickPicks(10);
-  if (quick.length) html += `<div class="card"><h3>Quick add <span class="muted small">— tap to add to ${MEALS.find(m=>m[0]===mealForNow())[1]}</span></h3>
+  if (quick.length) html += `<div class="card"><h3>Quick add <span class="muted small">tap to add to ${MEALS.find(m=>m[0]===defaultMeal())[1]}</span></h3>
     <div class="chips scroll">${quick.map((q,i)=>`<button class="chip" data-action="quickAdd" data-i="${i}">${q.fav?'★ ':''}${esc(q.name)} · ${fmt(q.kcal)}</button>`).join('')}</div></div>`;
-  for (const [key,label,icon] of MEALS){
-    const items = list.filter(e=>e.meal===key).sort((a,b)=>a.createdAt-b.createdAt);
-    const t = totals(items);
-    const photos = [...new Set(items.map(e=>e.photoId).filter(Boolean))];
-    html += `<div class="card"><div class="meal-h"><h3>${icon} ${label}</h3>
-      <span class="muted small">${items.length? fmt(t.kcal)+' kcal · P '+fmt(t.p)+' C '+fmt(t.c)+' F '+fmt(t.f):''}</span>
-      <button class="btn sm" data-action="addTo" data-meal="${key}">＋</button></div>
-      ${photos.length?`<div class="thumbs">${photos.map(id=>`<img data-photo="${id}" alt="Meal photo" data-action="viewPhoto">`).join('')}</div>`:''}
-      ${items.length? items.map(e=>`<div class="entry" data-action="editEntry" data-id="${e.id}">
-          <div class="grow"><div class="nm">${esc(e.name)}</div><div class="mac">${esc(fmtQty(e.qty))} × ${esc(e.unitText||'serving')} · ${macroText(e)}</div></div>
-          <div class="kc">${fmt(e.kcal)}</div></div>`).join('') : `<div class="empty">Nothing logged yet.</div>`}
-    </div>`;
-  }
+  const hidden = MEALS.filter(([k])=>!mealShown(k) && !list.some(e=>e.meal===k));
+  if (hidden.length) html += `<p class="muted small" style="text-align:center">Hidden: ${hidden.map(([k,l])=>`<button class="btn sm ghost" data-action="showMeal" data-meal="${k}">+ ${l}</button>`).join(' ')}</p>`;
   $('#main').innerHTML = html;
-  hydratePhotos();
+}
+/** One meal's entries, in a pop-up. */
+function openMeal(key){
+  const label = MEALS.find(m=>m[0]===key)[1], items = dayEntries(state.date).filter(e=>e.meal===key).sort((a,b)=>a.createdAt-b.createdAt), t = totals(items);
+  const photos = [...new Set(items.map(e=>e.photoId).filter(Boolean))];
+  openModal(`<div class="panel-h"><button class="iconbtn" data-x="close" aria-label="Close">✕</button><h2>${label}</h2><span class="muted small">${esc(niceDate(state.date))}</span></div>
+    <p class="mac"><b>${fmt(t.kcal)} kcal</b> · ${macroText(t)} · Fib ${fmt(t.fib)}</p>
+    ${photos.length?`<div class="thumbs">${photos.map(id=>`<img data-photo="${id}" alt="Meal photo" data-action="viewPhoto">`).join('')}</div>`:''}
+    ${items.length ? items.map(e=>`<div class="entry" data-action="editEntry" data-id="${e.id}">
+        <div class="grow"><div class="nm">${esc(e.name)}</div><div class="mac">${esc(fmtQty(e.qty))} × ${esc(e.unitText||'serving')} · ${macroText(e)}</div></div>
+        <div class="kc">${fmt(e.kcal)}</div></div>`).join('') : `<div class="empty">Nothing logged yet.</div>`}
+    <div class="row" style="margin-top:12px"><div class="grow"></div><button class="btn primary" data-action="addTo" data-meal="${key}">+ Add to ${label}</button></div>`);
+  hydratePhotos($('#modalPanel'));
+  $('#modalPanel').onclick = ev=>{ if (ev.target.closest('[data-x="close"]')) closeModal(); };
 }
 /** Favorites first, then recent distinct foods. */
 function quickPicks(n){
@@ -913,7 +980,7 @@ async function hydratePhotos(root=document){ for (const img of $$('img[data-phot
    --------------------------------------------------------------------- */
 let log = null;   // the meal currently being logged
 function openLog(opts={}){
-  log = {meal: opts.meal || mealForNow(), date: state.date, text:'', items:[], photoBlob:null, photoUrl:null};
+  log = {meal: opts.meal || defaultMeal(), date: state.date, text:'', items:[], photoBlob:null, photoUrl:null, aiBusy:false, aiNote:''};
   $('#sheet').hidden = false;
   renderLogSheet();
   if (opts.blob) setLogPhoto(opts.blob);
@@ -929,16 +996,18 @@ function renderLogSheet(){
     <div class="panel-h"><button class="iconbtn" data-action="closeLog" aria-label="Close">✕</button><h2>Log a meal</h2>
       <span class="muted small">${esc(niceDate(log.date))}</span></div>
     <div class="photo" id="photoBox"></div>
+    <div id="voiceBox"></div>
     <div class="seg" style="margin-top:10px" id="mealSeg">${MEALS.map(([k,l])=>`<button data-meal="${k}" class="${k===log.meal?'on':''}">${l}</button>`).join('')}</div>
     <label class="f" for="descInput">Describe what you ate — separate items with commas or “+”</label>
     <textarea id="descInput" placeholder="e.g. 1 cup egg whites + 3 eggs scrambled, 3 rice cakes, 6 turkey sausage links">${esc(log.text)}</textarea>
     <div class="chips" id="suggest" style="margin-top:6px"></div>
-    <div class="row" style="margin-top:8px"><button class="btn" data-action="parseNow">✨ Break it down</button>
+    <div id="aiNote"></div>
+    <div class="row wrapr" style="margin-top:8px"><button class="btn primary" data-action="parseNow">${AI.on() ? '✨ AI estimate' : '✨ Break it down'}</button><button class="btn" data-action="voiceLog">${ic('mic')} Voice</button>
       <button class="btn ghost" data-action="addBlank">＋ Manual item</button><button class="btn ghost" data-action="addFromSearch">🔎 Search foods</button><button class="btn ghost" data-action="logScan">▦ Scan</button></div>
     ${quickPicks(12).length?`<label class="f">Quick add (favorites ★ & recent)</label><div class="chips scroll">${quickPicks(12).map((q,i)=>`<button class="chip" data-action="logQuick" data-i="${i}">${q.fav?'★ ':''}${esc(q.name)}</button>`).join('')}</div>`:''}
     <div id="items"></div>
     <div class="totals" id="logTotals"></div>`;
-  renderPhotoBox(); renderItems(); renderLogTotals();
+  renderPhotoBox(); renderAINote(); renderItems(); renderLogTotals();
 }
 function renderPhotoBox(){
   const box = $('#photoBox'); if (!box) return;
@@ -952,6 +1021,7 @@ async function setLogPhoto(blob){
   try{ blob = await compressImage(blob); }catch(e){ /* keep original if compression fails */ }
   if (log.photoUrl) URL.revokeObjectURL(log.photoUrl);
   log.photoBlob = blob; log.photoUrl = URL.createObjectURL(blob); renderPhotoBox();
+  if (AI.on()) runAI();   // Cal AI style: estimate as soon as the photo is in
 }
 /** Shrink photos to ~1280px JPEG so they don't fill up device storage. */
 function compressImage(file, max=1280, q=0.78){
@@ -997,7 +1067,7 @@ function itemCard(it, i){
     </div>
     ${noteBits.length?`<div class="note ${it.confidence==='none'?'bad':''}">${esc(noteBits.join(' · '))}</div>`:''}
     ${alts.length?`<div class="chips" style="margin-top:6px"><span class="muted small">${it.foodId?'Not right?':'Maybe:'}</span>${alts.map(a=>`<button class="chip" data-action="useAlt" data-id="${a.id}">${esc(a.name)}</button>`).join('')}</div>`:''}
-    ${(it.confidence==='none'||it.confidence==='low') && onlineOn() ? `<div style="margin-top:6px"><button class="btn sm" data-action="searchOnline">🌐 Search online for “${esc(it.raw ? readQuantity(it.raw).rest || it.name : it.name)}”</button></div>`:''}
+    ${(it.confidence==='none'||it.confidence==='low') && false ? `<div style="margin-top:6px"><button class="btn sm" data-action="searchOnline">🌐 Search online for “${esc(it.raw ? readQuantity(it.raw).rest || it.name : it.name)}”</button></div>`:''}
     ${!it.foodId && (it.kcal>0) ? `<div style="margin-top:6px"><button class="btn sm" data-action="saveAsCustom">💾 Save as my food</button></div>`:''}
   </div>`;
 }
@@ -1071,14 +1141,14 @@ async function saveLog(){
   }
   await saveKV('learned', state.learned);
   const meal = MEALS.find(m=>m[0]===log.meal)[1];
-  closeLog(); rebuildFoods(); render(); toast(`Saved ${items.length} item${items.length>1?'s':''} to ${meal}`);
+  closeLog(); rebuildFoods(); render(); toast(`Saved ${items.length} item${items.length>1?'s':''} to ${meal}`); Coach.react();
 }
 
 /* Log sheet events */
 const sheet = $('#sheetPanel');
 sheet.addEventListener('input', e=>{
   if (!log) return;
-  if (e.target.id==='descInput'){ log.text = e.target.value; updateSuggestions(); clearTimeout(log.t); log.t = setTimeout(parseInto, 600); return; }
+  if (e.target.id==='descInput'){ log.text = e.target.value; updateSuggestions(); clearTimeout(log.t); if (!AI.on()) log.t = setTimeout(parseInto, 600); return; }
   const card = e.target.closest('.item'); if (!card) return;
   const i = +card.dataset.i, it = log.items[i], f = e.target.dataset.f; if (!f) return;
   it.edited = true;
@@ -1109,7 +1179,9 @@ sheet.addEventListener('click', async e=>{
     case 'camera': $('#cameraInput').click(); break;
     case 'gallery': $('#galleryInput').click(); break;
     case 'removePhoto': URL.revokeObjectURL(log.photoUrl); log.photoBlob=null; log.photoUrl=null; renderPhotoBox(); renderLogTotals(); break;
-    case 'parseNow': clearTimeout(log.t); parseInto(); if(!log.items.length) toast('Type a description first'); break;
+    case 'parseNow': clearTimeout(log.t); if (AI.on()){ runAI(); break; } parseInto(); if(!log.items.length) toast('Type a description first'); break;
+    case 'voiceLog': startVoice(); break;
+    case 'voiceStop': window._voiceStop && window._voiceStop(); break;
     case 'addBlank': log.items.push(blankItem()); renderItems(); renderLogTotals(); $$('#items .item input[data-f="name"]').pop()?.focus(); break;
     case 'logScan': openScanner(f=>{ log.items.push(Object.assign(itemFromFood(f,1,'srv'),{edited:true,confidence:'high'})); renderItems(); renderLogTotals(); }); break;
     case 'addFromSearch': pickFood(f=>{ log.items.push(Object.assign(itemFromFood(f,1,'srv'),{edited:true,confidence:'high'})); renderItems(); renderLogTotals(); }); break;
@@ -1139,7 +1211,7 @@ function pickFood(onPick, initial=''){
   const draw = ()=>{
     const list = q.value.trim() ? searchFoods(q.value, ALL_FOODS, USAGE, 40) : ALL_FOODS.slice().sort((a,b)=>(USAGE[b.id]||0)-(USAGE[a.id]||0)).slice(0,40);
     res.innerHTML = (list.map(f=>foodRow(f)).join('') || `<div class="empty">No match in your foods.</div>`)
-      + (onlineOn() && q.value.trim() ? `<div style="margin-top:10px"><button class="btn" data-x="online">🌐 Search online for “${esc(q.value.trim())}”</button><div class="muted small">Sends only these words.</div></div>` : '');
+      + (false && q.value.trim() ? `<div style="margin-top:10px"><button class="btn" data-x="online">🌐 Search online for “${esc(q.value.trim())}”</button><div class="muted small">Sends only these words.</div></div>` : '');
   };
   q.oninput = draw; draw(); setTimeout(()=>q.focus(),30);
   $('#modalPanel').onclick = e=>{
@@ -1235,7 +1307,7 @@ function renderFoods(){
       else if (state.foodCat && state.foodTab==='all') list = list.filter(f=>f.cat===state.foodCat);
       else list = list.slice().sort((a,b)=>(USAGE[b.id]||0)-(USAGE[a.id]||0) || a.name.localeCompare(b.name));
       html = list.map(foodRow).join('') || `<div class="empty">${state.foodTab==='mine'?'No custom foods yet. Tap “＋ New food”.':'No match. Tap “＋ New food” to add it.'}</div>`;
-      if (q.trim() && onlineOn()) html += `<div style="margin-top:10px"><button class="btn" data-online="1">🌐 Search online for “${esc(q.trim())}”</button> <span class="muted small">Sends only these words.</span></div>`;
+      if (false) html += `<div style="margin-top:10px"><button class="btn" data-online="1">🌐 Search online for “${esc(q.trim())}”</button> <span class="muted small">Sends only these words.</span></div>`;
     }
     $('#foodList').innerHTML = html;
   };
@@ -1464,14 +1536,14 @@ async function renderSettings(){
       <label class="f">Coach</label><div class="seg" id="coachSeg">${[['off','Off'],['sweet','Sweet'],['tough','Tough love']].map(([k,l])=>`<button data-coach="${k}" class="${(!state.settings.coach.on&&k==='off')||(state.settings.coach.on&&state.settings.coach.tone===k)?'on':''}">${l}</button>`).join('')}</div>
       <label class="row small" style="margin:12px 0 4px"><input type="checkbox" id="notifyOn" style="width:auto" ${state.settings.coach.notify?'checked':''} ${state.settings.coach.on?'':'disabled'}> Reminder notifications</label>
       <div class="mgrid" style="grid-template-columns:repeat(4,minmax(0,1fr))">${REMINDER_SLOTS.map(([k,l])=>`<div><label>${l.replace(' check','').replace('Evening wrap-up','Wrap-up')}</label><input type="time" data-rt="${k}" value="${state.settings.coach.times[k]||''}" style="padding:6px 4px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--card2)"></div>`).join('')}</div>
+      <label class="f">Scolding between meals</label><div class="seg">${[['off','Off'],['relentless','Every 2 hours']].map(([k,l])=>`<button data-nag="${k}" class="${(state.settings.coach.nag||'relentless')===k?'on':''}">${l}</button>`).join('')}</div>
+      <p class="muted small">Every 2 hours from 10 AM to 10 PM, if nothing has been logged for 3 hours, she checks on you. She also calls out low protein and going over.</p>
       <p class="muted small" id="notifyStatus">${notifyStatusText()}</p>
       <div class="row wrapr"><button class="btn sm" data-action="testNotify">🔔 Send a test</button></div>
       <p class="muted small">Meal reminders only fire if that meal isn't logged yet. Clear a time to turn that reminder off. With no server involved, reminders can only arrive while the app is open or running in the background. On iPhone they need iOS 16.4+ and the app added to your Home Screen from an HTTPS address.</p></div>
-    <div class="card"><h3>Online lookups</h3>
-      <label class="row small"><input type="checkbox" id="onlineOn" style="width:auto" ${onlineOn()?'checked':''}> Show 🌐 buttons to look up unknown foods and barcodes</label>
-      <p class="muted small">Lookups only happen when you tap a 🌐 button. Only the search words or barcode number are sent, to USDA FoodData Central and Open Food Facts. Nothing from your log is sent. Results are saved as your own foods, so they work offline afterwards.</p>
-      <label class="f" for="fdcKey">USDA API key (optional; the shared demo key allows about 30 searches an hour)</label>
-      <input type="text" id="fdcKey" value="${esc(state.settings.fdcKey||'')}" placeholder="Free key from api.data.gov" autocomplete="off"></div>
+    ${aiCardHTML()}
+    <div class="card"><h3>Meals on Today</h3><p class="muted small">Hide a meal you usually skip. Anything you log there still shows up.</p>
+      <div class="chips">${MEALS.map(([k,l])=>`<button class="chip ${mealShown(k)?'on':''}" data-mealtoggle="${k}">${l}</button>`).join('')}</div></div>
     ${Cloud.on() ? '' : syncCardHTML()}
     <div class="card"><h3>Your data</h3>
       <p class="small">${Cloud.on()
@@ -1484,8 +1556,7 @@ async function renderSettings(){
         <button class="btn" data-action="import">⬆️ Import backup</button>
         ${navigator.storage?.persist && !persisted ? '<button class="btn" data-action="persist">📌 Keep data persistent</button>':''}
         <button class="btn danger" data-action="clearAll">🗑️ Clear all data</button></div>
-      <p class="muted small">Tip: export a backup now and then. Clearing your browser’s site data also deletes your log.</p></div>
-    <div class="card"><h3>About</h3><p class="small muted">Calorie Tools is a single HTML file. ${ALL_FOODS.length} foods built in (${state.custom.length} yours). Calorie values are estimates from typical reference data. To install it as an app, serve the folder over HTTPS (or localhost) and use “Add to Home Screen”.</p></div>`;
+      <p class="muted small">Tip: export a backup now and then. Clearing your browser’s site data also deletes your log.</p></div>`;
   const hint = ()=>{ const v = k=>+$(`[data-goal="${k}"]`).value||0; const k = v('p')*4+v('c')*4+v('f')*9;
     $('#goalHint').textContent = `Your macros add up to ${fmt(k)} kcal (protein ${fmt(v('p')*4)}, carbs ${fmt(v('c')*4)}, fat ${fmt(v('f')*9)}).`; };
   hint(); $('#main').oninput = e=>{ if (e.target.dataset.goal) hint(); };
@@ -1496,8 +1567,11 @@ async function renderSettings(){
     const th = e.target.closest('[data-th]'); if (th){ state.settings.theme = th.dataset.th; await saveSettings(); applyTheme(); renderSettings(); return; }
     const wu = e.target.closest('[data-wu]'); if (wu){ state.settings.weightUnit = wu.dataset.wu; await saveSettings(); renderSettings(); return; }
     if (await handleAccountClick(e)) return;
+    if (await handleAIClick(e)) return;
+    const mt = e.target.closest('[data-mealtoggle]'); if (mt){ const k = mt.dataset.mealtoggle; state.settings.mealsShown = {...(state.settings.mealsShown||DEFAULT_SETTINGS.mealsShown), [k]: !mealShown(k)}; await saveSettings(); renderSettings(); return; }
+    const ng = e.target.closest('[data-nag]'); if (ng){ state.settings.coach.nag = ng.dataset.nag; await saveSettings(); renderSettings(); return; }
     if (await handleSyncClick(e)) return;
-    const cs = e.target.closest('[data-coach]'); if (cs){ const k=cs.dataset.coach; state.settings.coach.on = k!=='off'; if (k!=='off') state.settings.coach.tone=k; await saveSettings(); renderSettings(); return; }
+    const cs = e.target.closest('[data-coach]'); if (cs){ const k=cs.dataset.coach; state.settings.coach.on = k!=='off'; if (k!=='off') state.settings.coach.tone=k; await saveSettings(); Coach.mount(); renderSettings(); return; }
     if (e.target.id==='notifyOn'){ await setNotify(e.target.checked); return; }
     if (e.target.id==='onlineOn'){ state.settings.online = e.target.checked; await saveSettings(); toast(e.target.checked?'Online lookups on':'Online lookups off'); return; }
     const a = e.target.closest('[data-action]')?.dataset.action;
@@ -2049,103 +2123,94 @@ function handleBarcode(code, onFood){
 }
 
 /* ---------------------------------------------------------------------
-   COACH: Dr. Yuzu, an original character drawn in inline SVG (no images to
-   download). She reads TODAY's log and reacts. Turn her off, or switch her
-   to "Sweet", in Settings. Her lines live in coachLines(): edit them freely.
+   COACH: Dr. Yuzu, an original anime-style character drawn in inline SVG
+   (no image files). She lives in a round portrait in the corner and pops
+   speech bubbles. Game-style idle animation: bobbing, breathing, hair
+   sway, random blinks, mouth flaps while she "talks", and emotes that pop
+   in when her mood changes. Her lines live in coachLines(): edit freely.
    --------------------------------------------------------------------- */
-function coachSVG(mood, uidp='y'){
-  // Dr. Yuzu, original character. Drawn as vector art so she stays crisp at any size and works offline.
+function coachSVG(mood='stern', uidp='y', opts={}){
   const id = s => uidp + '-' + s;
-  const eyeOpen = (x, flip)=>{
-    const s = flip ? -1 : 1, ang = mood==='angry';
-    // angry: a slanted upper lid (skin) covers the top of the eye, lower toward the nose
-    const yo = ang ? (s>0 ? 156 : 164) : 0, yi = ang ? (s>0 ? 164 : 156) : 0;
-    const lid = ang ? `<path d="M${x-21} 140 L${x+21} 140 L${x+21} ${yi} L${x-21} ${yo}Z" fill="url(#${id('skin')})"/>` : '';
-    const lash = ang ? `M${x-19} ${yo} L${x+19} ${yi}` : `M${x-19} 158 Q${x} 143 ${x+19} 156`;
-    const outer = s>0 ? x-19 : x+19, outerY = ang ? yo : (s>0?158:156);
-    return `<g>
-      <ellipse cx="${x}" cy="169" rx="15" ry="18" fill="#fff"/>
-      <ellipse cx="${x}" cy="171" rx="12" ry="16" fill="url(#${id('iris')})"/>
-      <ellipse cx="${x}" cy="174" rx="5.5" ry="8" fill="#0a2630"/>
-      <ellipse cx="${x-4*s}" cy="${ang?168:162}" rx="4.6" ry="5.6" fill="#fff"/>
-      <circle cx="${x+5*s}" cy="180" r="2.2" fill="#fff" opacity=".9"/>
-      <path d="M${x-8} 182 Q${x} 186 ${x+8} 182" stroke="#bff7ef" stroke-width="2" fill="none" opacity=".7"/>
-      ${lid}
-      <path d="${lash}" stroke="#10131c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-      <path d="M${outer} ${outerY} l${-7*s} -5" stroke="#10131c" stroke-width="3" stroke-linecap="round"/>
-      <path d="M${x-12} 188 Q${x} 190 ${x+12} 187" stroke="#7b4b5a" stroke-width="1.6" fill="none" opacity=".7"/>
+  const ang = mood==='angry', hap = mood==='happy';
+  const eye = (x, s)=>{             // s = -1 left eye, 1 right eye (mirrors the wing)
+    if (hap) return `<path d="M${x-12} 101 Q${x} 86 ${x+12} 101" stroke="#0b0b10" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+      <path d="M${x+11*s} 99 l${4*s} -4" stroke="#0b0b10" stroke-width="2.4" stroke-linecap="round"/>`;
+    const lidY = ang ? (s<0 ? [91,96] : [96,91]) : null;   // angry: slanted lid, lower toward the nose
+    return `<g class="yz-eye">
+      <path d="M${x-13} 97 Q${x} 82 ${x+13} 95 Q${x+12} 111 ${x} 113 Q${x-12} 111 ${x-13} 97Z" fill="#fff"/>
+      <ellipse cx="${x}" cy="100" rx="8.6" ry="11.2" fill="url(#${id('iris')})"/>
+      <ellipse cx="${x}" cy="102" rx="3.6" ry="6" fill="#1b0d00"/>
+      <path d="M${x-7} 95 Q${x} 90 ${x+7} 95" stroke="#3b1f00" stroke-width="3" fill="none" opacity=".55"/>
+      <circle cx="${x-3*s*-1}" cy="95" r="3.3" fill="#fff"/><circle cx="${x+3.5*s*-1}" cy="105.5" r="1.7" fill="#fff" opacity=".95"/>
+      ${lidY ? `<path d="M${x-15} 80 L${x+15} 80 L${x+15} ${lidY[1]} L${x-15} ${lidY[0]}Z" fill="url(#${id('skin')})"/>` : ''}
+      <path d="${lidY ? `M${x-14} ${lidY[0]} L${x+14} ${lidY[1]}` : `M${x-14} 96 Q${x} 81 ${x+14} 93`}" stroke="#0b0b10" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+      <path d="M${x+13*s} ${lidY ? lidY[s<0?0:1] : (s<0?96:93)} l${5*s} -4" stroke="#0b0b10" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M${x-8} 112 Q${x} 114.5 ${x+8} 112" stroke="#8a5a4a" stroke-width="1.2" fill="none" opacity=".7"/>
     </g>`;
   };
-  const eyeHappy = x => `<path d="M${x-15} 172 Q${x} 152 ${x+15} 172" stroke="#10131c" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-    <path d="M${x+13} 166 l6 -4" stroke="#10131c" stroke-width="3" stroke-linecap="round"/>`;
-  const eyes = mood==='happy' ? eyeHappy(124)+eyeHappy(176) : eyeOpen(124,false)+eyeOpen(176,true);
-  const brows = {angry:'M106 146 L136 155 M194 146 L164 155', stern:'M108 144 Q122 139 136 143 M164 143 Q178 139 192 144', happy:'M108 141 Q122 133 136 139 M164 139 Q178 133 192 141'}[mood];
-  const mouth = mood==='happy'
-      ? `<path d="M137 204 Q150 222 163 204 Q150 209 137 204Z" fill="#8a2f45"/><path d="M143 212 Q150 218 157 212 Q150 210 143 212Z" fill="#f28ba0"/>`
-    : mood==='angry'
-      ? `<path d="M133 203 Q150 194 167 203 Q163 226 150 226 Q137 226 133 203Z" fill="#8a2f45"/><path d="M140 216 Q150 210 160 216 Q156 224 150 224 Q144 224 140 216Z" fill="#f28ba0"/><path d="M138 202 l4 6 l3 -6.5Z" fill="#fff"/>`
-      : `<path d="M141 207 Q150 203 159 207" stroke="#8a2f45" stroke-width="3" fill="none" stroke-linecap="round"/>`;
-  return `<svg viewBox="0 0 300 360" role="img" aria-label="Dr. Yuzu looking ${mood==='happy'?'pleased':mood==='angry'?'cross':'serious'}" xmlns="http://www.w3.org/2000/svg">
+  const brows = ang ? 'M70 84 L92 90 M130 84 L108 90' : hap ? 'M70 82 Q81 76 92 81 M108 81 Q119 76 130 82' : 'M71 83 Q81 80 92 83 M108 83 Q119 80 129 83';
+  const mouthClosed = ang ? `<path d="M90 127 Q100 120 110 127 Q107 138 100 138 Q93 138 90 127Z" fill="#7a1f2e"/><path d="M94 133 Q100 130 106 133 Q103 137 100 137 Q97 137 94 133Z" fill="#f08a9b"/><path d="M93 126.5 l2.5 4 l2 -4.4Z" fill="#fff"/>`
+    : hap ? `<path d="M90 124 Q100 136 110 124 Q100 128 90 124Z" fill="#7a1f2e"/><path d="M95 129 Q100 133 105 129 Q100 128 95 129Z" fill="#f08a9b"/>`
+    : `<path d="M94 127 Q100 125 106 127" stroke="#7a1f2e" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+  const mouthOpen = `<path d="M92 125 Q100 121 108 125 Q106 136 100 136 Q94 136 92 125Z" fill="#7a1f2e"/><path d="M95 131 Q100 128 105 131 Q103 135 100 135 Q97 135 95 131Z" fill="#f08a9b"/>`;
+  const emote = ang ? `<g class="yz-emote" stroke="#e5341d" stroke-width="4" fill="none" stroke-linecap="round"><path d="M146 38 q7 0 7 -7"/><path d="M162 31 q0 7 7 7"/><path d="M162 54 q0 -7 7 -7"/><path d="M146 47 q7 0 7 7"/></g>`
+    : hap ? `<g class="yz-emote"><path d="M156 36 l4 9 9 4 -9 4 -4 9 -4 -9 -9 -4 9 -4Z" fill="#ffd400"/><path d="M40 52 l3 6 6 3 -6 3 -3 6 -3 -6 -6 -3 6 -3Z" fill="#ffd400"/></g>`
+    : `<g class="yz-emote"><path d="M142 66 q6 9 0 15 q-6 -6 0 -15Z" fill="#8fd3ff" opacity=".9"/></g>`;
+  return `<svg class="yz ${mood}" viewBox="${opts.viewBox || '0 0 200 200'}" role="img" aria-label="Dr. Yuzu looking ${hap?'pleased':ang?'furious':'unimpressed'}" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="${id('hair')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b3142"/><stop offset=".5" stop-color="#151925"/><stop offset="1" stop-color="#07080d"/></linearGradient>
-    <linearGradient id="${id('hairb')}" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0a0c13"/><stop offset=".5" stop-color="#1c2232"/><stop offset="1" stop-color="#0a0c13"/></linearGradient>
-    <radialGradient id="${id('iris')}" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffd27a"/><stop offset=".45" stop-color="#d9532b"/><stop offset="1" stop-color="#5a1420"/></radialGradient>
-    <linearGradient id="${id('skin')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde8de"/><stop offset="1" stop-color="#f5d0bf"/></linearGradient>
-    <linearGradient id="${id('coat')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d8e1ec"/></linearGradient>
-    <linearGradient id="${id('dress')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3a2340"/><stop offset=".6" stop-color="#241529"/><stop offset="1" stop-color="#160c19"/></linearGradient>
-    <radialGradient id="${id('blush')}"><stop offset="0" stop-color="#ff8fa8" stop-opacity=".75"/><stop offset="1" stop-color="#ff8fa8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${id('hair')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#252b3d"/><stop offset=".45" stop-color="#11141e"/><stop offset="1" stop-color="#050609"/></linearGradient>
+    <linearGradient id="${id('iris')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a2c00"/><stop offset=".5" stop-color="#d99200"/><stop offset="1" stop-color="#ffe36b"/></linearGradient>
+    <linearGradient id="${id('skin')}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9df"/><stop offset="1" stop-color="#f7d2c1"/></linearGradient>
+    <linearGradient id="${id('coat')}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d9dde4"/></linearGradient>
+    <radialGradient id="${id('blush')}"><stop offset="0" stop-color="#ff7f9b" stop-opacity=".7"/><stop offset="1" stop-color="#ff7f9b" stop-opacity="0"/></radialGradient>
   </defs>
-  <!-- long black back hair (sways) -->
-  <g class="yz-hair"><path d="M80 120 Q66 30 150 26 Q234 30 220 120 Q228 210 256 300 Q268 340 262 360 L38 360 Q32 340 44 300 Q72 210 80 120Z" fill="url(#${id('hairb')})"/>
-  <path d="M70 230 Q60 290 50 350 M230 230 Q240 290 250 350" stroke="#3b4660" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/></g>
-  <g class="yz-breathe">
-  <!-- neck -->
-  <path d="M139 168 L161 168 L163 202 L137 202Z" fill="#efc6b2"/>
-  <!-- fitted plum dress: curvy silhouette, V neckline -->
-  <path d="M137 196 Q116 200 98 208 Q84 216 84 240 Q83 264 98 282 Q112 298 118 318 Q112 340 104 360 L196 360 Q188 340 182 318 Q188 298 202 282 Q217 264 216 240 Q216 216 202 208 Q184 200 163 196 Z" fill="url(#${id('dress')})"/>
-  <path d="M137 197 L150 234 L163 197 Z" fill="url(#${id('skin')})"/>
-  <path d="M137 197 L150 234 L163 197" fill="none" stroke="#120914" stroke-width="2"/>
-  <ellipse cx="121" cy="250" rx="20" ry="13" fill="#7a5288" opacity=".35"/><ellipse cx="179" cy="250" rx="20" ry="13" fill="#7a5288" opacity=".35"/>
-  <path d="M102 268 Q122 284 144 272 M156 272 Q178 284 198 268" stroke="#0e0610" stroke-width="2" fill="none" stroke-linecap="round" opacity=".45"/>
-  <path d="M118 312 Q150 322 182 312 L183 324 Q150 334 117 324Z" fill="#b91c3c"/><rect x="143" y="313" width="14" height="14" rx="3" fill="#fbbf24" stroke="#92400e" stroke-width="1.5"/>
-  <!-- open white lab coat with sleeves -->
-  <path d="M98 206 Q66 218 58 262 Q50 310 48 360 L108 360 Q114 336 118 318 Q104 300 94 280 Q80 258 88 232 Q92 216 112 204Z" fill="url(#${id('coat')})" stroke="#b9c6d4" stroke-width="2"/>
-  <path d="M202 206 Q234 218 242 262 Q250 310 252 360 L192 360 Q186 336 182 318 Q196 300 206 280 Q220 258 212 232 Q208 216 188 204Z" fill="url(#${id('coat')})" stroke="#b9c6d4" stroke-width="2"/>
-  <path d="M112 204 L98 238 L90 232 Q92 216 112 204Z M188 204 L202 238 L210 232 Q208 216 188 204Z" fill="#e6edf5" stroke="#b9c6d4" stroke-width="1.5"/>
-  <path d="M70 250 Q62 300 66 352 M230 250 Q238 300 234 352" stroke="#c9d4e0" stroke-width="2" fill="none"/>
-  <!-- stethoscope -->
-  <path d="M136 200 Q112 232 118 268 Q122 290 142 300 M164 200 Q188 232 182 268" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
-  <circle cx="148" cy="304" r="7.5" fill="#cbd5e1" stroke="#334155" stroke-width="3"/>
-  <!-- ID badge + pens -->
-  <rect x="62" y="296" width="34" height="22" rx="4" fill="#e11d48"/><circle cx="72" cy="307" r="5" fill="#fff"/><rect x="80" y="303" width="12" height="3" rx="1.5" fill="#fff"/><rect x="80" y="309" width="8" height="3" rx="1.5" fill="#fecdd3"/>
-  <rect x="222" y="282" width="4" height="18" rx="2" fill="#0ea5e9"/><rect x="229" y="285" width="4" height="15" rx="2" fill="#111827"/>
-  <!-- head (gently tilts) -->
-  <g class="yz-head"><g transform="translate(30 -6) scale(.8)">
-  <path d="M100 150 Q100 208 150 234 Q200 208 200 150 Q200 98 150 98 Q100 98 100 150Z" fill="url(#${id('skin')})"/>
-  <ellipse cx="114" cy="196" rx="15" ry="8" fill="url(#${id('blush')})"/><ellipse cx="186" cy="196" rx="15" ry="8" fill="url(#${id('blush')})"/>
-  <path d="M108 193 l4 -6 M114 194 l4 -6 M120 194 l4 -6 M180 194 l4 -6 M186 194 l4 -6 M192 193 l4 -6" stroke="#f17d96" stroke-width="1.6" stroke-linecap="round" opacity=".8"/>
-  <g class="${mood==='happy'?'':'yz-blink'}">${eyes}</g>
-  <path d="${brows}" stroke="#141826" stroke-width="3.2" fill="none" stroke-linecap="round"/>
-  <path d="M150 186 l-2 7 l3 0" stroke="#d9a28c" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-  ${mouth}
-  <circle cx="171" cy="213" r="1.6" fill="#3a2a2a" opacity=".8"/>
-  <!-- thin red half-rim glasses -->
-  <path d="M104 156 Q124 150 144 156 L142 178 Q124 186 106 178Z" fill="#fff" fill-opacity=".08" stroke="#e11d48" stroke-width="2.4"/>
-  <path d="M156 156 Q176 150 196 156 L194 178 Q176 186 158 178Z" fill="#fff" fill-opacity=".08" stroke="#e11d48" stroke-width="2.4"/>
-  <path d="M144 158 Q150 154 156 158" stroke="#e11d48" stroke-width="2.4" fill="none"/>
-  <!-- front hair: blunt-ish bangs with pointed tips, long side locks, blue sheen -->
-  <path d="M94 164 Q84 84 150 76 Q216 84 206 164 Q200 132 190 114 L186 146 Q176 118 164 106 L158 138 Q148 112 138 106 L126 140 Q120 118 112 116 Q102 136 94 164Z" fill="url(#${id('hair')})"/>
-  <path d="M100 132 Q78 200 86 300 Q96 266 106 226 Q102 180 112 140Z" fill="url(#${id('hair')})"/>
-  <path d="M200 132 Q222 200 214 300 Q204 266 194 226 Q198 180 188 140Z" fill="url(#${id('hair')})"/>
-  <path d="M112 98 Q150 82 188 98" stroke="#7d8fb3" stroke-width="5" fill="none" stroke-linecap="round" opacity=".55"/>
-  <path d="M92 220 Q90 250 92 276 M208 220 Q210 250 208 276" stroke="#4b5878" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>
-  <!-- medical cross hair clip -->
-  <g transform="translate(186 104) rotate(18)"><rect x="-11" y="-4" width="22" height="8" rx="2.5" fill="#fb7185"/><rect x="-4" y="-11" width="8" height="22" rx="2.5" fill="#fb7185"/><rect x="-7" y="-1.5" width="14" height="3" rx="1.5" fill="#fff"/><rect x="-1.5" y="-7" width="3" height="14" rx="1.5" fill="#fff"/></g>
-  </g></g>
+  <g class="yz-bob">
+    <g class="yz-hairb"><path d="M42 92 Q34 22 100 16 Q166 22 158 92 Q166 150 176 204 L24 204 Q34 150 42 92Z" fill="url(#${id('hair')})"/>
+      <path d="M48 120 Q40 160 36 200 M152 120 Q160 160 164 200" stroke="#3a4560" stroke-width="2.4" fill="none" opacity=".7"/></g>
+    <g class="yz-breathe">
+      <path d="M90 126 L110 126 L112 152 L88 152Z" fill="#eebfae"/>
+      <path d="M26 204 Q32 160 70 148 L100 164 L130 148 Q168 160 174 204Z" fill="url(#${id('coat')})" stroke="#b9c0cc" stroke-width="1.5"/>
+      <path d="M84 148 L100 178 L116 148 L110 146 L100 160 L90 146Z" fill="#141414"/>
+      <path d="M70 148 L84 176 L78 204 M130 148 L116 176 L122 204" stroke="#b9c0cc" stroke-width="1.6" fill="none"/>
+      <path d="M86 150 Q72 172 86 190 Q94 198 100 196 M114 150 Q128 172 114 190" stroke="#1d1d1d" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+      <circle cx="100" cy="197" r="6" fill="#ffd400" stroke="#1d1d1d" stroke-width="2.4"/>
+      <rect x="132" y="172" width="22" height="15" rx="3" fill="#ffd400" stroke="#1d1d1d" stroke-width="1.5"/><rect x="136" y="177" width="9" height="2.2" fill="#1d1d1d"/><rect x="136" y="181" width="13" height="2.2" fill="#1d1d1d"/>
+    </g>
+    <g class="yz-head">
+      <path d="M62 86 Q62 120 84 137 Q100 147 116 137 Q138 120 138 86 Q138 48 100 46 Q62 48 62 86Z" fill="url(#${id('skin')})"/>
+      <path d="M66 112 Q74 132 90 140" stroke="#e8b9a6" stroke-width="2" fill="none" opacity=".6"/>
+      <ellipse cx="75" cy="115" rx="10" ry="5.5" fill="url(#${id('blush')})"/><ellipse cx="125" cy="115" rx="10" ry="5.5" fill="url(#${id('blush')})"/>
+      ${ang?'<path d="M84 64 L84 74 M90 62 L90 74 M96 64 L96 74" stroke="#6b4ad0" stroke-width="2" opacity=".55"/>':''}
+      <g class="yz-blink">${eye(82,-1)}${eye(118,1)}</g>
+      <path d="M100 113 l-1.6 4.5 l2.4 .3" stroke="#d29a86" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <g class="m-closed">${mouthClosed}</g><g class="m-open">${mouthOpen}</g>
+      <path d="M56 100 Q50 40 100 34 Q150 40 144 100 L138 72 L131 94 L123 58 L114 88 L104 54 L96 90 L86 56 L78 92 L69 68 L62 96Z" fill="url(#${id('hair')})"/>
+      <path d="M${hap?71:70} 83 Q81 80 92 83" fill="none"/>
+      <path d="${brows}" stroke="#0b0b10" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <g class="yz-lockL"><path d="M60 78 Q46 130 54 184 Q62 160 68 128 Q64 100 70 84Z" fill="url(#${id('hair')})"/></g>
+      <g class="yz-lockR"><path d="M140 78 Q154 130 146 184 Q138 160 132 128 Q136 100 130 84Z" fill="url(#${id('hair')})"/></g>
+      <path d="M70 50 Q100 38 130 50" stroke="#6f7fae" stroke-width="4" fill="none" stroke-linecap="round" opacity=".55"/>
+      <path d="M84 46 Q86 58 82 70 M116 46 Q114 58 118 70" stroke="#3c4766" stroke-width="1.6" fill="none" opacity=".8"/>
+      <path class="yz-ahoge" d="M100 36 Q90 14 108 8 Q99 20 104 34" fill="none" stroke="#11141e" stroke-width="4" stroke-linecap="round"/>
+      <g transform="translate(130 56) rotate(20)"><rect x="-9" y="-3.2" width="18" height="6.4" rx="2" fill="#ffd400" stroke="#111" stroke-width="1"/><rect x="-3.2" y="-9" width="6.4" height="18" rx="2" fill="#ffd400" stroke="#111" stroke-width="1"/></g>
+    </g>
   </g>
-  ${mood==='angry'?'<g stroke="#ef4444" stroke-width="4" fill="none" stroke-linecap="round"><path d="M226 70 q8 0 8 -8"/><path d="M244 62 q0 8 8 8"/><path d="M244 88 q0 -8 8 -8"/><path d="M226 80 q8 0 8 8"/></g>':''}
-  ${mood==='happy'?'<path d="M238 74 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4Z" fill="#fbbf24"/><path d="M58 104 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3Z" fill="#f9a8d4"/>':''}
-  ${mood==='stern'?'<path d="M216 110 q6 10 0 16 q-6 -6 0 -16Z" fill="#7dd3fc" opacity=".85"/>':''}
+  ${emote}
+</svg>`;
+}
+/** The app icon: Dr. Yuzu holding a syringe and a stethoscope, on black and yellow. */
+function coachIconSVG(){
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#111"/><circle cx="256" cy="276" r="210" fill="#ffd400"/>
+  <g transform="translate(56 76) scale(2)">${coachSVG('happy','ic').replace(/^<svg[^>]*>/,'').replace(/<\/svg>$/,'').replace(/<g class="m-open">.*?<\/g>/,'')}</g>
+  <!-- left hand: stethoscope -->
+  <g transform="translate(70 330) rotate(-12)"><rect x="0" y="40" width="64" height="120" rx="28" fill="#fff" stroke="#1d1d1d" stroke-width="5"/><circle cx="32" cy="34" r="26" fill="#ffe1d3" stroke="#1d1d1d" stroke-width="4"/>
+    <path d="M10 -40 Q-10 10 20 26 M54 -40 Q74 10 44 26" stroke="#1d1d1d" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="32" cy="-50" r="16" fill="#ffd400" stroke="#1d1d1d" stroke-width="6"/></g>
+  <!-- right hand: syringe -->
+  <g transform="translate(378 300) rotate(14)"><rect x="0" y="60" width="64" height="120" rx="28" fill="#fff" stroke="#1d1d1d" stroke-width="5"/>
+    <g transform="translate(20 -110)"><rect x="0" y="40" width="26" height="120" rx="6" fill="#e9f6ff" stroke="#1d1d1d" stroke-width="5"/><rect x="3" y="90" width="20" height="66" fill="#ffd400"/>
+    <rect x="-10" y="156" width="46" height="10" rx="4" fill="#1d1d1d"/><rect x="9" y="166" width="8" height="34" fill="#1d1d1d"/><rect x="-4" y="198" width="34" height="9" rx="4" fill="#1d1d1d"/><path d="M13 40 L13 0" stroke="#1d1d1d" stroke-width="4"/></g>
+    <circle cx="32" cy="56" r="26" fill="#ffe1d3" stroke="#1d1d1d" stroke-width="4"/></g>
 </svg>`;
 }
 /** Every line that fits today's log, most urgent first. Each has a tough + sweet version. */
@@ -2190,6 +2255,202 @@ function coachCard(){
     <div class="bubble"><b>Dr. Yuzu</b> <span class="muted small">your nutrition doctor</span><p>${esc(l.text)}</p>
     ${lines.length>1?`<span class="muted small">${coachIdx % lines.length + 1}/${lines.length} · tap for more</span>`:''}</div></div>`;
 }
+
+/* ---------------------------------------------------------------------
+   ICONS: drawn for this app (no emoji, no icon font). 24x24, currentColor.
+   --------------------------------------------------------------------- */
+const ICONS = {
+  today:'<path d="M4 13a8 8 0 0 0 16 0Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M2.5 13h19M9 8.5c0-2 1.5-2 1.5-4M13.5 8.5c0-2 1.5-2 1.5-4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  foods:'<circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14.5 14.5 20 20" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M10 7.5v5M7.5 10h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  progress:'<path d="M3 20h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 16l5-5 4 3 7-8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 6h4v4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  settings:'<path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h12M20 18h0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="6" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="12" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/>',
+  plus:'<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>',
+  camera:'<path d="M3 8.5A1.5 1.5 0 0 1 4.5 7h3l1.6-2.2h5.8L16.5 7h3A1.5 1.5 0 0 1 21 8.5V18a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/>',
+  mic:'<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  pen:'<path d="M4 20l1-4L16 5l3 3L8 19Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M13.5 7.5l3 3" stroke="currentColor" stroke-width="2"/>',
+  barcode:'<path d="M3 5v14M6 5v14M8.5 5v14M12 5v14M14 5v14M17 5v14M19 5v14M21 5v14" stroke="currentColor" stroke-width="1.6"/><path d="M3 5v14M8.5 5v14M17 5v14" stroke="currentColor" stroke-width="2.6"/>',
+  sun:'<circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  bowl:'<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M15 3l-3 8M19 4l-5 7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  moon:'<path d="M19 15.5A8 8 0 0 1 8.5 5a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+  apple:'<path d="M12 7c-2-1.5-7-1-7 5 0 4 3 8 5 8 1 0 1.3-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8 0-6-5-6.5-7-5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 7c0-2 1-3.5 3-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+};
+const ic = (n, cls='ico')=> `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||''}</svg>`;
+const MEAL_ICON = {breakfast:'sun', lunch:'bowl', dinner:'moon', snacks:'apple'};
+
+/* Which meal boxes show on Today. Hide one you skip; its entries still count. */
+const mealShown = m=> (state.settings.mealsShown || DEFAULT_SETTINGS.mealsShown)[m] !== false;
+function shownMeals(date){
+  const list = dayEntries(date);
+  return MEALS.filter(([k])=> mealShown(k) || list.some(e=>e.meal===k));
+}
+/** The meal to log into right now, skipping meals you've hidden. */
+function defaultMeal(){
+  const m = mealForNow(); if (mealShown(m)) return m;
+  const order = ['breakfast','lunch','dinner','snacks'], i = order.indexOf(m);
+  return order.slice(i).concat(order.slice(0,i)).find(mealShown) || 'snacks';
+}
+
+/* ---------------------------------------------------------------------
+   DR. YUZU IN THE CORNER: a round portrait that pops speech bubbles.
+   say() types a line out (mouth flaps while it types), then the bubble
+   fades after a while. Tap her for the next line.
+   --------------------------------------------------------------------- */
+const Coach = {
+  idx:0, timer:null, typeT:null, mood:'stern',
+  mount(){
+    let w = $('#yzWrap');
+    if (!state.settings.coach.on){ if (w) w.remove(); return; }
+    if (!w){ w = document.createElement('div'); w.id='yzWrap'; w.className='yz-wrap';
+      w.innerHTML = `<button class="yz-pfp" id="yzPfp" aria-label="Dr. Yuzu: tap for her next comment"></button>`;
+      document.body.appendChild(w); $('#yzPfp').onclick = ()=>this.next(); }
+    this.face(this.mood);
+  },
+  face(mood){ this.mood = mood; const p = $('#yzPfp'); if (!p) return;
+    p.innerHTML = coachSVG(mood, 'pf', {viewBox:'40 26 120 120'}); $('#yzWrap').classList.toggle('angry', mood==='angry'); },
+  say(line, ms=9000){
+    if (!state.settings.coach.on || !line) return; this.mount();
+    const w = $('#yzWrap'), p = $('#yzPfp'); this.face(line.mood);
+    p.classList.remove('pop'); void p.offsetWidth; p.classList.add('pop');
+    let b = $('#yzBubble'); if (!b){ b = document.createElement('div'); b.id='yzBubble'; b.className='yz-bubble'; b.onclick=()=>this.hide(); w.appendChild(b); }
+    b.innerHTML = `<b>Dr. Yuzu</b><span id="yzText"></span>`;
+    const t = $('#yzText'), txt = line.text; let i = 0;
+    clearInterval(this.typeT); clearTimeout(this.timer); w.classList.add('talking');
+    this.typeT = setInterval(()=>{ i += 2; t.textContent = txt.slice(0,i); if (i>=txt.length){ clearInterval(this.typeT); w.classList.remove('talking'); } }, 28);
+    this.timer = setTimeout(()=>this.hide(), ms + txt.length*28);
+  },
+  hide(){ clearInterval(this.typeT); clearTimeout(this.timer); $('#yzWrap')?.classList.remove('talking'); $('#yzBubble')?.remove(); },
+  next(){ if ($('#yzBubble') && !$('#yzWrap').classList.contains('talking') && this.shown){ /* show next */ }
+    const lines = coachLines(state.date); this.say(lines[this.idx++ % lines.length]); this.shown = true; },
+  /** React to something just logged. */
+  react(){ const l = coachLines(state.date)[0]; this.idx = 1; setTimeout(()=>this.say(l), 600); },
+};
+
+/* ---------------------------------------------------------------------
+   AI FOOD ESTIMATES (Claude). Optional: needs your own Anthropic API key,
+   which is kept only in this browser (not synced, never in the code).
+   Only when you add a photo or ask for an estimate, the photo (shrunk to
+   ~1280 px) and your words go to Anthropic's API. Nothing else is sent.
+   --------------------------------------------------------------------- */
+const AI = {
+  key(){ try{ return localStorage.getItem('ct-claude-key') || ''; }catch(e){ return ''; } },
+  on(){ return !!this.key(); },
+  load(){
+    if (window.ClaudeAI) return Promise.resolve();
+    return new Promise((res, rej)=>{ const s = document.createElement('script'); s.src = 'vendor/claude-ai.js';
+      s.onload = ()=>res(); s.onerror = ()=>rej(new Error('Couldn’t load the AI code. Check your connection.')); document.head.appendChild(s); });
+  },
+  async estimate({blob, text}){
+    await this.load();
+    let imageB64, mediaType;
+    if (blob){ const url = await blobToDataURL(blob); const m = /^data:([^;]+);base64,(.*)$/.exec(url); if (m){ mediaType = m[1]; imageB64 = m[2]; } }
+    try{ return await ClaudeAI.estimate(this.key(), {imageB64, mediaType, text}); }
+    catch(e){ throw new Error(ClaudeAI.describeError(e)); }
+  },
+};
+/** Turn Claude's answer into editable log items. */
+function aiItems(res){
+  return res.items.map(x=>{
+    const it = blankItem(x.name);
+    Object.assign(it, {qty:1, unit:'srv', unitText:x.portion || 'portion', kcal:Math.round(x.kcal), p:r1(x.protein_g), c:r1(x.carbs_g), f:r1(x.fat_g), fib:r1(x.fiber_g),
+      confidence: x.confidence==='low' ? 'low' : 'high', edited:false, ai:true, note:`AI estimate · ≈ ${fmt(x.grams)} g${x.confidence==='low'?' · check this one':''}`});
+    it.per = {kcal:it.kcal, p:it.p, c:it.c, f:it.f, fib:it.fib}; return it;
+  });
+}
+async function runAI(){
+  if (!log) return;
+  if (!AI.on()){ toast('Add your Claude API key in Settings for photo estimates'); return; }
+  if (!log.photoBlob && !log.text.trim()){ toast('Add a photo or say what you ate first'); return; }
+  const mine = log; mine.aiBusy = true; mine.aiNote = ''; renderAINote();
+  try{
+    const res = await AI.estimate({blob: mine.photoBlob, text: mine.text.trim()});
+    if (log!==mine) return;
+    log.items = [...aiItems(res), ...log.items.filter(it=>!it.ai && !it.raw)];
+    log.aiNote = res.note || '';
+  }catch(e){ if (log===mine) log.aiNote = '⚠ ' + e.message; }
+  finally{ if (log===mine){ log.aiBusy = false; renderAINote(); renderItems(); renderLogTotals(); } }
+}
+function renderAINote(){
+  const el = $('#aiNote'); if (!el || !log) return;
+  el.innerHTML = log.aiBusy ? `<div class="ai-note"><span class="spin"></span>Dr. Yuzu is looking at your meal…</div>`
+    : log.aiNote ? `<div class="ai-note">${esc(log.aiNote)}</div>` : '';
+}
+
+/* ---------------------------------------------------------------------
+   VOICE LOGGER: say what you ate. The browser's speech recognition turns
+   it into text (on iPhone this is Apple's dictation, in Chrome Google's),
+   then it's broken down into items for you to confirm. Nothing is said back.
+   --------------------------------------------------------------------- */
+function startVoice(){
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!log) openLog({});
+  const box = $('#voiceBox'); if (!box) return;
+  if (!SR){ box.innerHTML = `<div class="ai-note">This browser can’t take voice input here. Tap the text box and use your keyboard’s microphone instead.</div>`; $('#descInput')?.focus(); return; }
+  const rec = new SR(); rec.lang = navigator.language || 'en-US'; rec.interimResults = true; rec.continuous = true;
+  let finalText = '', stopped = false;
+  box.innerHTML = `<div class="listen"><button class="mic" data-action="voiceStop" aria-label="Stop listening">${ic('mic')}</button>
+    <div class="muted small">Listening… say everything you ate, then tap the button.</div><div class="heard" id="heard"></div></div>`;
+  const finish = ()=>{ if (stopped) return; stopped = true; try{ rec.stop(); }catch(e){}
+    box.innerHTML = ''; const said = ($('#heard')?.textContent || finalText).trim() || finalText.trim();
+    if (!said) return;
+    log.text = (log.text ? log.text + ', ' : '') + said; const ta = $('#descInput'); if (ta) ta.value = log.text;
+    if (AI.on()) runAI(); else parseInto(); };
+  rec.onresult = e=>{ let interim = ''; finalText = '';
+    for (let i=0;i<e.results.length;i++){ const r = e.results[i]; if (r.isFinal) finalText += r[0].transcript + ' '; else interim += r[0].transcript; }
+    const h = $('#heard'); if (h) h.textContent = (finalText + interim).trim(); };
+  rec.onerror = e=>{ if (!stopped){ stopped = true; box.innerHTML = `<div class="ai-note">${e.error==='not-allowed'||e.error==='service-not-allowed' ? 'Microphone access is blocked. Allow it for this site, or type instead.' : 'Didn’t catch that ('+esc(e.error)+'). Try again or type it.'}</div>`; } };
+  rec.onend = ()=>finish();
+  window._voiceStop = finish;
+  try{ rec.start(); }catch(e){ box.innerHTML = `<div class="ai-note">Couldn’t start the microphone.</div>`; }
+}
+
+/* ---- AI key settings card ---- */
+function aiCardHTML(){
+  const k = AI.key();
+  return `<div class="card"><h3>Photo &amp; voice AI (Claude)</h3>
+    <p class="small">With your own Anthropic API key, Dr. Yuzu reads meal photos and voice notes like Cal AI: she names each food, estimates the portion and fills in calories and macros for you to confirm.</p>
+    ${k ? `<p class="small">Key saved on this device: <b>…${esc(k.slice(-4))}</b></p><div class="row wrapr"><button class="btn" data-action="aiTest">Test it</button><button class="btn danger" data-action="aiDel">Remove key</button></div>`
+        : `<div class="row"><input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off"><button class="btn primary" data-action="aiSave">Save</button></div>
+           <p class="muted small">Get a key at console.anthropic.com → API Keys. Each photo costs a few cents of API credit.</p>`}
+    <p class="muted small" id="aiStatus">The key stays in this browser only. It isn’t synced to your account or stored anywhere else. When you log with a photo or voice, the photo and your words go to Anthropic to make the estimate; nothing else from your log is sent.</p></div>`;
+}
+async function handleAIClick(e){
+  const a = e.target.closest('[data-action]')?.dataset.action; if (!a || !a.startsWith('ai')) return false;
+  const st = m=>{ const el=$('#aiStatus'); if (el) el.textContent = m; };
+  if (a==='aiSave'){ const v = $('#aiKey').value.trim(); if (!/^sk-ant-/.test(v)){ st('That doesn’t look like an Anthropic API key (they start with sk-ant-).'); return true; }
+    try{ localStorage.setItem('ct-claude-key', v); }catch(err){} renderSettings(); toast('API key saved on this device'); }
+  if (a==='aiDel'){ try{ localStorage.removeItem('ct-claude-key'); }catch(err){} renderSettings(); toast('API key removed'); }
+  if (a==='aiTest'){ st('Testing…'); try{ const r = await AI.estimate({text:'1 medium banana'}); st(`Works: ${r.items.map(x=>x.name+' '+Math.round(x.kcal)+' kcal').join(', ')}`); }catch(err){ st(err.message); } }
+  return true;
+}
+
+/* ---- More scolding: nag notifications through the day ---- */
+const NAGS_TOUGH = [
+  `It's been hours since you logged anything. Either you're starving or you're hiding snacks from me. Which is it?`,
+  `I checked your chart. It's suspiciously empty. Log your food before I come over there.`,
+  `Did you eat? Then why isn't it in the log? Undocumented calories still count, you know.`,
+  `Hydrate. Log. Repeat. I'm not asking twice. ...I'm asking every two hours.`,
+  `Your doctor is waiting. And your doctor is NOT patient.`,
+  `If that "small bite" isn't logged, it's a lie, and I don't date liars. I mean treat. I don't TREAT liars.`,
+];
+const NAGS_SWEET = [`Quick check-in: anything to log since last time?`, `Remember to log your last snack or meal!`, `A quick photo is all it takes. Log as you go!`];
+function checkNags(){
+  const c = state.settings.coach; if (!c.on || !c.notify || (c.nag||'relentless')==='off') return;
+  if (!('Notification' in window) || Notification.permission!=='granted') return;
+  const now = new Date(), h = now.getHours(), today = dstr(now);
+  if (h < 10 || h >= 22) return;
+  let s = {}; try{ s = JSON.parse(localStorage.getItem('ct-nag')||'{}'); }catch(e){}
+  const gap = 2*3600e3, last = Math.max(0, ...dayEntries(today).map(e=>e.createdAt||0));
+  if (s.at && Date.now()-s.at < gap) return;
+  if (last && Date.now()-last < 3*3600e3) return;
+  const tough = c.tone!=='sweet', pool = tough ? NAGS_TOUGH : NAGS_SWEET;
+  const g = state.settings.goals, t = totals(dayEntries(today));
+  let body = pool[Math.floor(Math.random()*pool.length)];
+  if (h>=15 && t.p < g.p*0.5) body = tough ? `${fmt(t.p)} g of protein by ${now.toLocaleTimeString([], {hour:'numeric'})}? Pathetic. Eat some chicken. NOW.` : `Protein is at ${fmt(t.p)} g. A high-protein snack would help.`;
+  if (t.kcal > g.kcal*1.05) body = tough ? `You're ${fmt(t.kcal-g.kcal)} kcal over and I can see it from here. Kitchen's closed.` : `You're over today's calories. Let's keep the rest of the day light.`;
+  notify('Dr. Yuzu', body);
+  s.at = Date.now(); try{ localStorage.setItem('ct-nag', JSON.stringify(s)); }catch(e){}
+}
+setInterval(checkNags, 60000);
 
 /* ---------------------------------------------------------------------
    REMINDERS: local notifications from Dr. Yuzu. No push server, so they
@@ -2728,16 +2989,22 @@ document.addEventListener('click', async e=>{
   const a = e.target.closest('[data-action]'); if (!a || a.closest('#sheetPanel')) return;
   switch (a.dataset.action){
     case 'openAdd': openAddMenu(); break;
-    case 'coachNext': coachIdx++; renderToday(); break;
+    case 'coachNext': Coach.next(); break;
+    case 'voice': closeModal(); openLog({}); startVoice(); break;
+    case 'voiceStop': window._voiceStop && window._voiceStop(); break;
+    case 'openMeal': if (!e.target.closest('.add,.hide')) openMeal(a.dataset.meal); break;
+    case 'hideMeal': { const k = a.dataset.meal; state.settings.mealsShown = {...(state.settings.mealsShown||DEFAULT_SETTINGS.mealsShown), [k]:false}; await saveSettings(); renderToday();
+      toast(`${MEALS.find(m=>m[0]===k)[1]} hidden`, 'Undo', async ()=>{ state.settings.mealsShown[k] = true; await saveSettings(); renderToday(); }); break; }
+    case 'showMeal': { const k = a.dataset.meal; state.settings.mealsShown = {...(state.settings.mealsShown||DEFAULT_SETTINGS.mealsShown), [k]:true}; await saveSettings(); renderToday(); break; }
     case 'scan': openScanner(f=>addFoodDialog(f)); break;
     case 'snap': $('#cameraInput').click(); break;
     case 'describe': openLog({focus:true}); break;
-    case 'addTo': openLog({meal:a.dataset.meal, focus:true}); break;
+    case 'addTo': closeModal(); openLog({meal:a.dataset.meal, focus:true}); break;
     case 'prevDay': state.date = addDays(state.date,-1); render(); break;
     case 'nextDay': state.date = addDays(state.date, 1); render(); break;
     case 'toggleTheme': { const order=['auto','light','dark']; state.settings.theme = order[(order.indexOf(state.settings.theme)+1)%3]; applyTheme(); await saveSettings(); if(state.view==='progress'||state.view==='settings') render(); toast('Theme: '+state.settings.theme); break; }
     case 'editEntry': editEntry(a.dataset.id); break;
-    case 'quickAdd': addEntryFromQuick(quickPicks(10)[+a.dataset.i], mealForNow()); break;
+    case 'quickAdd': await addEntryFromQuick(quickPicks(10)[+a.dataset.i], defaultMeal()); Coach.react(); break;
     case 'viewPhoto': { const u = a.src; if (!u) return; const ents = state.entries.filter(x=>x.photoId===a.dataset.photo);
       openModal(`<div class="panel-h"><button class="iconbtn" data-x="close">✕</button><h2>Meal photo</h2></div><img class="bigphoto" src="${u}" alt="Meal photo">
         ${ents[0]?.description?`<p>“${esc(ents[0].description)}”</p>`:''}<p class="mac">${ents.map(x=>esc(x.name)+' · '+fmt(x.kcal)+' kcal').join('<br>')}</p>`);
@@ -2789,6 +3056,8 @@ async function cleanupOrphanPhotos(){
   checkReminders();
   // Drive sync: sync as soon as the app opens or comes back to the screen.
   Cloud.start();
+  $$('[data-ic]').forEach(el=>{ el.innerHTML = ic(el.dataset.ic); });
+  Coach.mount(); setTimeout(()=>Coach.next(), 1500);
   Sync.loadToken();
   if (Sync.ready()){ Sync.loadGIS().catch(()=>{}); if (Sync.hasToken()) Sync.run(); }
   renderSyncBar();

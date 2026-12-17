@@ -1,12 +1,12 @@
 {
   "name": "Calorie Tools – Private Calorie Tracker",
   "short_name": "Calorie Tools",
-  "description": "Free, private calorie & macro tracker. All data stays on your device.",
+  "description": "Calorie & macro tracker with Dr. Yuzu, your strict anime nutrition doctor.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0f14",
-  "theme_color": "#10b981",
+  "background_color": "#111111",
+  "theme_color": "#111111",
   "icons": [
     {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},

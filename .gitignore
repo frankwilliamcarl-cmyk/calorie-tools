@@ -1,0 +1,6 @@
+# Never commit personal data or keys
+*.json
+!manifest.webmanifest
+calorie-tools-backup*
+.env*
+*.key

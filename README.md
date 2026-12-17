@@ -39,3 +39,9 @@ Calorie values are estimates from typical reference data. Check labels for brand
 
 ## Account login and sync
 Settings → Account: sign in with Google or an email and password on each device. Every change goes to your own private space in the app's Firebase project (Firestore `users/<uid>/rows`) and appears on your other signed-in devices within seconds. The on-device copy stays the working copy, so the app works offline and catches up when you reconnect. Photos stay on the device they were taken on. Firestore rules allow each signed-in user to read and write only their own rows. The Firebase SDK is bundled as `vendor/firebase.js` (Apache-2.0). When an account config is present, it replaces the older encrypted Google Drive sync.
+
+## Photo and voice AI (optional)
+Settings → Photo & voice AI: paste your own Anthropic API key (it is stored only in that browser, never synced or committed). Then adding a meal photo, or saying what you ate with the Voice button, sends the photo (shrunk to about 1280 px) and your words to Claude (`claude-opus-5-5`, low effort), which lists each food with a portion and calories, protein, carbs, fat and fiber. You review and edit everything before saving. Without a key, descriptions are matched against the built-in food list on the device. Voice uses the browser's own speech recognition (Apple's on iPhone, Google's in Chrome); nothing is spoken back. The Claude SDK is bundled as `vendor/claude-ai.js` (MIT).
+
+## Look and feel
+Black and yellow theme in light and dark, Courier Prime and Special Elite typewriter fonts (`vendor/fonts/`, SIL OFL and Apache-2.0). Dr. Yuzu sits in a round portrait in the corner and pops speech bubbles; she also sends scolding reminders every two hours between 10 AM and 10 PM when nothing has been logged for three hours (Settings → Coach). Text food search against USDA / Open Food Facts was removed; barcode scans still look up the barcode number on Open Food Facts.
