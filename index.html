@@ -540,7 +540,7 @@ const UNIT_SYN = {
   fillet:'fillet',fillets:'fillet',breast:'breast',breasts:'breast',square:'square',squares:'square',roll:'roll',rolls:'roll'
 };
 const WEIGHT_G = {g:1,kg:1000,oz:28.3495,lb:453.592};
-const UNIT_NAMES = {g:'g',kg:'kg',oz:'oz',lb:'lb',floz:'fl oz',ml:'ml',cup:'cup',tbsp:'tbsp',tsp:'tsp'};
+const UNIT_NAMES = {portion:'typical portion',g:'g',kg:'kg',oz:'oz',lb:'lb',floz:'fl oz',ml:'ml',cup:'cup',tbsp:'tbsp',tsp:'tsp'};
 const WORD_NUM = {a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,
   half:0.5,quarter:0.25,dozen:12,couple:2,few:3,several:3};
 const STOP = new Set(['of','the','some','my','fresh','raw','plain','cooked','large','medium','small','about','approx','approximately',
@@ -745,6 +745,7 @@ function parseMeal(text, foods, learned={}, usage={}){
       // "salmon fillet", "turkey bacon strips": use a unit named inside the phrase if the food knows it
       let u = unit;
       if (!u) for (const t of tokens(phrase)) { const k = UNIT_SYN[t]; if (k && top.food.units[k]) { u = k; break; } }
+      if (!u && top.food.db && top.food.units.portion) u = 'portion';
       const it = itemFromFood(top.food, qty==null ? 1 : qty, u || 'srv');
       return Object.assign(it, {raw, phrase:key, alts, confidence: top.score>=10 ? 'high' : 'low'});
     }
@@ -1655,7 +1656,8 @@ async function renderSettings(){
         <button class="btn" data-action="import">⬆️ Import backup</button>
         ${navigator.storage?.persist && !persisted ? '<button class="btn" data-action="persist">📌 Keep data persistent</button>':''}
         <button class="btn danger" data-action="clearAll">🗑️ Clear all data</button></div>
-      <p class="muted small">Tip: export a backup now and then. Clearing your browser’s site data also deletes your log.</p></div>`;
+      <p class="muted small">Tip: export a backup now and then. Clearing your browser’s site data also deletes your log.</p></div>
+    <p class="muted small" style="text-align:center;margin:14px 0">Built-in food database: ${fmt(BUILTIN.length+DBFOODS.length)} foods, on this device. Food nutrition data from TempoLife (tempolife.app), CC-BY-4.0, mostly from USDA SR Legacy.</p>`;
   const hint = ()=>{ const v = k=>+$(`[data-goal="${k}"]`).value||0; const k = v('p')*4+v('c')*4+v('f')*9;
     $('#goalHint').textContent = `Your macros add up to ${fmt(k)} kcal (protein ${fmt(v('p')*4)}, carbs ${fmt(v('c')*4)}, fat ${fmt(v('f')*9)}).`; };
   hint(); $('#main').oninput = e=>{ if (e.target.dataset.goal) hint(); };
@@ -3152,6 +3154,7 @@ async function cleanupOrphanPhotos(){
   await loadAll(); applyTheme();
   state.lastToday = dstr(new Date());
   render();
+  setTimeout(()=>loadFoodDB(), 400);
   cleanupOrphanPhotos().catch(()=>{});
   checkReminders();
   // Drive sync: sync as soon as the app opens or comes back to the screen.

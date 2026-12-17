@@ -45,3 +45,9 @@ Settings → Photo & voice AI: paste your own Anthropic API key (it is stored on
 
 ## Look and feel
 Black and yellow theme in light and dark, Courier Prime and Special Elite typewriter fonts (`vendor/fonts/`, SIL OFL and Apache-2.0). Dr. Yuzu sits in a round portrait in the corner and pops speech bubbles; she also sends scolding reminders every two hours between 10 AM and 10 PM when nothing has been logged for three hours (Settings → Coach). Text food search against USDA / Open Food Facts was removed; barcode scans still look up the barcode number on Open Food Facts.
+
+## Food database
+
+The app ships with about 6,600 foods (a hand-picked list plus a big database, all per 100 g with a typical portion), stored in `vendor/foods.js`. Nothing is looked up online when you type or describe a meal.
+
+Food nutrition data from TempoLife (tempolife.app), CC-BY-4.0. Most values come from USDA SR Legacy.
