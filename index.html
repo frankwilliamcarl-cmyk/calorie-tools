@@ -593,7 +593,7 @@ function numFrom(str){
 function makeFood(o){
   const f = {id:o.id, name:o.name, label:o.label||'serving', g:+o.g||0, hasG: !!(+o.g),
     kcal:+o.kcal||0, p:+o.p||0, c:+o.c||0, f:+o.f||0, fib:+o.fib||0, cat:o.cat||'', custom:!!o.custom, barcode:o.barcode||'',
-    aliases:o.aliases||[], units:{}};
+    aliases:o.aliases||[], units:{}, db:!!o.db};
   if (!f.hasG) f.g = 1;                      // custom foods without weight: only servings work
   f.units.srv = f.g;
   const lab = parseLabel(f.label);
@@ -672,6 +672,7 @@ function rankFoods(phrase, foods, opts={}){
     }
     if (best>0){
       if (food.custom) best += 0.6;
+      if (food.db) best -= 1.5;          // the big database backs up the hand-picked list, never beats it
       if (opts.usage && opts.usage[food.id]) best += Math.min(opts.usage[food.id],20)*0.02;
       out.push({food, score:best});
     }
@@ -771,7 +772,7 @@ function searchFoods(q, foods, usage={}, limit=8){
         if (all) s = Math.max(s, 20 + qt.length);
       }
     }
-    if (s>0){ s += Math.min(usage[f.id]||0, 20)*0.5 + (f.custom?3:0); res.push({f,s}); }
+    if (s>0){ s += Math.min(usage[f.id]||0, 20)*0.5 + (f.custom?3:0) - (f.db?8:0); res.push({f,s}); }
   }
   return res.sort((a,b)=>b.s-a.s).slice(0,limit).map(r=>r.f);
 }
@@ -848,7 +849,7 @@ const state = {
   entries:[], custom:[], weights:[], favorites:[], learned:{}, deleted:{},
   settings: structuredClone(DEFAULT_SETTINGS), persistent:true,
 };
-let BUILTIN = [], ALL_FOODS = [], USAGE = {};
+let BUILTIN = [], DBFOODS = [], ALL_FOODS = [], USAGE = {};
 const photoUrls = new Map();     // photoId -> object URL (cache)
 
 /* ---------------------------------------------------------------------
@@ -867,6 +868,32 @@ function mealForNow(){ const h = new Date().getHours()+new Date().getMinutes()/6
   return h>=4&&h<10.5?'breakfast': h<14.5&&h>=10.5?'lunch': h>=17&&h<21.5?'dinner':'snacks'; }
 function totals(list){ return list.reduce((t,e)=>({kcal:t.kcal+(+e.kcal||0),p:t.p+(+e.p||0),c:t.c+(+e.c||0),f:t.f+(+e.f||0),fib:t.fib+(+e.fib||0)}),{kcal:0,p:0,c:0,f:0,fib:0}); }
 function dayEntries(date){ return state.entries.filter(e=>e.date===date); }
+
+/** The big food database (about 6,500 foods per 100 g, bundled with the app, no lookups online).
+    Loaded after start-up so the first screen isn't slowed down. */
+const DB_CAT_G = {meat:120, fish:120, veg:80, fruit:120, bread:40, meal:300, dessert:80, drink:250, dairy:150, legume:130, fat:14, breakfast:60, grain:150, nuts:30, soup:250, snack:30, potato:150, sauce:30, spice:2, egg:50, salad:150};
+let dbLoading = null;
+function loadFoodDB(){
+  if (dbLoading) return dbLoading;
+  dbLoading = new Promise((res)=>{
+    const done = ()=>{
+      if (!self.FOOD_DB) return res(false);
+      const have = new Set(BUILTIN.map(f=>f.name.toLowerCase()));
+      DBFOODS = self.FOOD_DB.split('\n').map((line,i)=>{
+        const [name,cat,kcal,p,c,f,fib] = line.split('|');
+        if (have.has(name.toLowerCase())) return null;
+        const parts = name.split(',').map(x=>x.trim()).filter(Boolean);
+        const aliases = parts.length>1 && parts[1].split(' ').length<=2 ? [parts[0]+' '+parts[1]] : [];
+        const units = {}; if (DB_CAT_G[cat]) units.portion = DB_CAT_G[cat];
+        return makeFood({id:'d'+i, name, aliases, label:'100 g', g:100, kcal, p, c, f, fib, cat, units, db:true});
+      }).filter(Boolean);
+      self.FOOD_DB = null; rebuildFoods(); res(true);
+    };
+    const sc = document.createElement('script'); sc.src = 'vendor/foods.js'; sc.onload = done; sc.onerror = ()=>res(false);
+    document.head.appendChild(sc);
+  });
+  return dbLoading;
+}
 function foodById(id){ return ALL_FOODS.find(f=>f.id===id); }
 function niceDate(s){ const t=dstr(new Date()); if(s===t) return 'Today'; if(s===addDays(t,-1)) return 'Yesterday';
   return parseD(s).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'}); }
@@ -875,7 +902,7 @@ function kgToUser(kg){ return state.settings.weightUnit==='lb' ? kg*2.20462 : kg
 function userToKg(v){ return state.settings.weightUnit==='lb' ? v/2.20462 : v; }
 
 function rebuildFoods(){
-  ALL_FOODS = [...state.custom.map(c=>makeFood({...c, custom:true})), ...BUILTIN];
+  ALL_FOODS = [...state.custom.map(c=>makeFood({...c, custom:true})), ...BUILTIN, ...DBFOODS];
   USAGE = {}; state.entries.forEach(e=>{ if(e.foodId) USAGE[e.foodId]=(USAGE[e.foodId]||0)+1; });
 }
 async function saveKV(key, value, quiet){ await Store.put('kv',{key, value, updatedAt:Date.now()}); if (!quiet) Sync.changed(); if (KV_SYNC.has(key)) Cloud.push('kv', key); }
@@ -2282,10 +2309,7 @@ function coachIconSVG(){
     <circle cx="32" cy="34" r="26" fill="#ffe1d3" stroke="#1d1d1d" stroke-width="4"/></g>
   <!-- right hand: broccoli -->
   <g transform="translate(378 300) rotate(14)"><rect x="0" y="60" width="64" height="120" rx="28" fill="#fff" stroke="#1d1d1d" stroke-width="5"/>
-    <g transform="translate(32 0)"><path d="M-10 60 L-12 -20 L-30 -44 M-12 -20 L12 -20 L30 -46 M12 -20 L10 60Z" fill="#9fd36a" stroke="#1d1d1d" stroke-width="5" stroke-linejoin="round"/>
-      <path d="M-10 60 L-12 -20 L12 -20 L10 60Z" fill="#9fd36a"/>
-      <g fill="#2f8f3a" stroke="#1d1d1d" stroke-width="5"><circle cx="-36" cy="-52" r="22"/><circle cx="36" cy="-54" r="22"/><circle cx="-16" cy="-74" r="24"/><circle cx="16" cy="-76" r="24"/><circle cx="0" cy="-50" r="22"/></g>
-      <g fill="#46a94e"><circle cx="-20" cy="-82" r="7"/><circle cx="12" cy="-86" r="6"/><circle cx="30" cy="-60" r="6"/><circle cx="-38" cy="-58" r="6"/><circle cx="2" cy="-56" r="6"/></g></g>
+    <g transform="translate(32 0)"><path d="M-11 60 L-12 -14 Q-22 -26 -30 -40 L-20 -44 Q-10 -30 0 -26 Q10 -30 20 -46 L30 -42 Q22 -26 12 -14 L11 60Z" fill="#9fd36a" stroke="#1d1d1d" stroke-width="5" stroke-linejoin="round"/><g fill="#1d1d1d"><circle cx="-34" cy="-50" r="23.5"/><circle cx="34" cy="-52" r="23.5"/><circle cx="-15" cy="-72" r="25.5"/><circle cx="15" cy="-74" r="25.5"/><circle cx="0" cy="-48" r="24.5"/></g><g fill="#2f8f3a"><circle cx="-34" cy="-50" r="18.5"/><circle cx="34" cy="-52" r="18.5"/><circle cx="-15" cy="-72" r="20.5"/><circle cx="15" cy="-74" r="20.5"/><circle cx="0" cy="-48" r="19.5"/></g><g fill="#267a31"><circle cx="-30" cy="-45" r="14"/><circle cx="38" cy="-47" r="14"/><circle cx="-11" cy="-67" r="16"/><circle cx="19" cy="-69" r="16"/><circle cx="4" cy="-43" r="15"/></g><g fill="#5cbf5f"><circle cx="-40" cy="-57" r="5"/><circle cx="28" cy="-59" r="5"/><circle cx="-21" cy="-79" r="5"/><circle cx="9" cy="-81" r="5"/><circle cx="-6" cy="-55" r="5"/></g></g>
     <circle cx="32" cy="56" r="26" fill="#ffe1d3" stroke="#1d1d1d" stroke-width="4"/></g>
 </svg>`;
 }
