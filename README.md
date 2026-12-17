@@ -57,3 +57,11 @@ Food nutrition data from TempoLife (tempolife.app), CC-BY-4.0. Most values come 
 Snap a meal and the app recognises it on your phone, with no API key and nothing sent anywhere. A small open image model (Apple's MobileCLIP-S1, ONNX weights from Xenova/mobileclip_s1, run with onnxruntime-web) compares the photo with about 240 common foods and dishes. The match is then cross-checked against the food database for calories and macros, and up to four other likely foods are offered as one-tap swaps. In a test on 70 Food-101 photos, the right food was the first guess 70% of the time and in the top three 83% of the time. The model and runtime (about 58 MB) download the first time you use it and are cached after that.
 
 Licenses: onnxruntime-web is MIT (Microsoft). The MobileCLIP code is MIT (Apple, see vendor/clip/mobileclip-LICENSE.txt). Apple's own Hugging Face copy of the weights is labelled for research use. This app is a personal, non-commercial project.
+
+## Sign-in and privacy
+
+The app opens to a sign-in screen (Google, or email and password). Nothing can be logged until you're signed in.
+
+- Each person's log is stored only under their own account (`users/{uid}/rows` in Firestore). The database rules refuse every read or write that isn't from that same signed-in user. This was checked against the live database: with no login, and with a different account, reading, listing and writing someone else's data are all refused.
+- On a shared phone or computer, signing out erases that device's copy (including meal photos). If a different account signs in on a device, the previous person's local copy is erased first, so data never mixes.
+- New email accounts need a password of at least 8 characters.

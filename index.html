@@ -142,6 +142,17 @@ nav.tabs .fab{width:58px;height:58px;border-radius:50%;background:var(--accent);
 /* phone-app feel: no double-tap zoom, no zoom-on-focus, sheets own their scroll */
 @media (pointer:coarse){input,select,textarea{font-size:16px!important}}
 nav.tabs,nav.tabs *,button,a,.chip{touch-action:manipulation}
+#gate{position:fixed;inset:0;z-index:200;background:var(--bg);overflow:auto;display:flex;align-items:center;justify-content:center;padding:24px 18px calc(24px + env(safe-area-inset-bottom))}
+#gate[hidden]{display:none}
+body.gated{overflow:hidden}
+body.gated #yzWrap,body.gated nav.tabs{visibility:hidden}
+.gate-card{width:100%;max-width:380px}
+.gate-card input{width:100%;box-sizing:border-box;display:block}
+.gate-head{text-align:center;margin-bottom:14px}
+.gate-head img{border-radius:22px;box-shadow:0 4px 0 #111}
+.gate-head h1{font-family:var(--type);margin:10px 0 0;font-size:28px}
+.gate-note{text-align:center;margin-top:18px}
+.linkbtn{background:none;border:none;padding:6px 0;color:var(--text);text-decoration:underline;font-size:13px}
 body.locked{overflow:hidden;position:fixed;left:0;right:0}
 .overlay{overscroll-behavior:contain}
 .panel{touch-action:pan-y;overscroll-behavior:contain;will-change:transform;backface-visibility:hidden}
@@ -2630,6 +2641,7 @@ const NAGS_TOUGH = [
 ];
 const NAGS_SWEET = [`Quick check-in: anything to log since last time?`, `Remember to log your last snack or meal!`, `A quick photo is all it takes. Log as you go!`];
 function checkNags(){
+  if (Cloud.on() && !Cloud.user) return;   // no nagging on the sign-in screen
   const c = state.settings.coach; if (!c.on || !c.notify || (c.nag||'relentless')==='off') return;
   if (!('Notification' in window) || Notification.permission!=='granted') return;
   const now = new Date(), h = now.getHours(), today = dstr(now);
@@ -2807,12 +2819,16 @@ const Cloud = {
   async start(){
     if (!this.on() || this.started) return; this.started = true;
     try{ await this.load(); FB.init(FIREBASE_CONFIG); FB.onUser(u=>this.userChanged(u)); }
-    catch(e){ this.started = false; this.setStatus(e.message, true); }
+    catch(e){ this.started = false; this.setStatus(e.message, true); Gate.error(e.message); }
   },
   setStatus(msg, isErr){ this.status = msg; this.err = isErr ? msg : ''; const el = $('#acctStatus'); if (el) el.textContent = msg; renderSyncBar(); },
   async userChanged(u){
     this.user = u || null; if (this.unsub){ this.unsub(); this.unsub = null; }
-    if (!u){ this.setStatus('Not signed in'); if (state.view==='settings') renderSettings(); return; }
+    if (!u){ this.setStatus('Not signed in'); Gate.form(); return; }
+    let owner = null; try{ owner = localStorage.getItem('ct-owner'); }catch(e){}
+    if (owner && owner !== u.uid){ Gate.loading(); await wipeLocal(); try{ localStorage.setItem('ct-owner', u.uid); }catch(e){} location.reload(); return; }
+    try{ localStorage.setItem('ct-owner', u.uid); }catch(e){}
+    Gate.hide();
     this.setStatus('Syncing…');
     try{
       await this.firstSync();
@@ -2884,6 +2900,60 @@ const authErr = e=>({'auth/invalid-credential':'Wrong email or password.', 'auth
   'auth/invalid-email':'That email doesn’t look right.', 'auth/popup-closed-by-user':'Sign-in window was closed.', 'auth/popup-blocked':'The sign-in window was blocked. Allow pop-ups, or use email and password.',
   'auth/unauthorized-domain':'This website isn’t on the Firebase “Authorized domains” list yet (setup step 3).', 'auth/operation-not-allowed':'That sign-in method isn’t turned on in Firebase (setup step 3).',
   'auth/network-request-failed':'No connection. Try again when you’re online.'}[e.code] || e.message);
+/* ---------------------------------------------------------------------
+   SIGN-IN GATE: the app opens to a sign-in screen. Nothing is shown or
+   saved until someone signs in. Each account's log lives only under that
+   account in the database (users/{uid}/…), and the database rules refuse
+   every read or write that isn't from that same signed-in user.
+   On this device: signing out wipes the local copy, and if a different
+   account signs in here, the previous person's local data is wiped first,
+   so two people sharing a phone or computer never see each other's log.
+   --------------------------------------------------------------------- */
+const Gate = {
+  el:null, mode:'in',
+  mount(){
+    if (this.el) return;
+    const g = document.createElement('div'); g.id = 'gate'; document.body.appendChild(g); this.el = g;
+    g.addEventListener('click', async e=>{
+      const sw = e.target.closest('[data-gmode]'); if (sw){ this.mode = sw.dataset.gmode; this.form(); return; }
+      if (e.target.closest('[data-action="gateRetry"]')){ Cloud.started = false; this.loading(); Cloud.start(); return; }
+      await handleAccountClick(e);
+    });
+    g.addEventListener('keydown', e=>{ if (e.key==='Enter' && e.target.matches('#acctEmail,#acctPass,#acctPass2')){ e.preventDefault(); g.querySelector(this.mode==='up' ? '[data-action="acctUp"]' : '[data-action="acctIn"]')?.click(); } });
+    this.loading();
+  },
+  head(){ return `<div class="gate-head"><img src="icon-192.png" alt="" width="84" height="84"><h1>Calorie Tools</h1></div>`; },
+  loading(){ this.mount(); this.el.hidden = false; document.body.classList.add('gated');
+    this.el.innerHTML = `<div class="gate-card">${this.head()}<p class="muted" style="text-align:center"><span class="spin"></span> Loading…</p></div>`; },
+  error(msg){ this.mount(); this.el.hidden = false; document.body.classList.add('gated');
+    this.el.innerHTML = `<div class="gate-card">${this.head()}<p style="text-align:center">${esc(msg)}</p>
+      <p class="muted small" style="text-align:center">You need a connection the first time you sign in on a device.</p>
+      <button class="btn primary" style="width:100%;padding:14px" data-action="gateRetry">Try again</button></div>`; },
+  form(){
+    this.mount(); this.el.hidden = false; document.body.classList.add('gated');
+    const up = this.mode==='up';
+    this.el.innerHTML = `<div class="gate-card">${this.head()}
+      <p style="text-align:center;margin:0 0 16px">${up ? 'Create your account to start tracking.' : 'Sign in to start tracking.'}</p>
+      <button class="btn primary" style="width:100%;padding:14px" data-action="acctGoogle">Continue with Google</button>
+      <div class="muted small" style="text-align:center;margin:14px 0 10px">or with email</div>
+      <input type="email" id="acctEmail" placeholder="Email" autocomplete="username" autocapitalize="off">
+      <input type="password" id="acctPass" placeholder="${up?'Password (8+ characters)':'Password'}" autocomplete="${up?'new-password':'current-password'}" style="margin-top:8px">
+      ${up ? `<input type="password" id="acctPass2" placeholder="Password again" autocomplete="new-password" style="margin-top:8px">` : ''}
+      <button class="btn ${up?'primary':''}" style="width:100%;padding:12px;margin-top:10px" data-action="${up?'acctUp':'acctIn'}">${up?'Create account':'Sign in'}</button>
+      <p class="small" id="acctStatus" style="min-height:1.4em;text-align:center">${esc(Cloud.err && !/^Not signed in/.test(Cloud.err) ? Cloud.err : '')}</p>
+      <div class="row" style="justify-content:space-between">
+        ${up ? `<button class="linkbtn" data-gmode="in">I already have an account</button>` : `<button class="linkbtn" data-gmode="up">Create an account</button><button class="linkbtn" data-action="acctReset">Forgot password?</button>`}
+      </div>
+      <p class="muted small gate-note">🔒 Your log is stored in your own account. Only you can read it: the database refuses everyone else, including other people using this app.</p>
+    </div>`;
+  },
+  hide(){ if (this.el){ this.el.hidden = true; this.el.innerHTML = ''; } document.body.classList.remove('gated'); },
+};
+/** Erase everything this device holds for the signed-in person. */
+async function wipeLocal(){
+  for (const s of STORES) await Store.clear(s).catch(()=>{});
+  try{ ['ct-claude-key','ct-pass'].forEach(k=>localStorage.removeItem(k)); sessionStorage.clear(); }catch(e){}
+}
 function accountCardHTML(){
   if (!Cloud.on()) return `<div class="card"><h3>Account</h3><p class="small">Account login isn’t set up on this copy of the app yet.</p></div>`;
   const u = Cloud.user;
@@ -2910,11 +2980,18 @@ async function handleAccountClick(e){
     if (a==='acctIn' || a==='acctUp'){
       const em = $('#acctEmail').value.trim(), pw = $('#acctPass').value;
       if (!em || !pw) { st('Enter your email and a password.'); return true; }
+      if (a==='acctUp' && pw.length < 8){ st('Use at least 8 characters for the password.'); return true; }
+      if (a==='acctUp' && $('#acctPass2') && $('#acctPass2').value !== pw){ st('The two passwords don’t match.'); return true; }
       st(a==='acctIn' ? 'Signing in…' : 'Creating your account…');
       await (a==='acctIn' ? FB.emailIn(em, pw) : FB.emailUp(em, pw));
     }
     if (a==='acctReset'){ const em = $('#acctEmail').value.trim(); if (!em){ st('Type your email first.'); return true; } await FB.reset(em); st('Password reset email sent.'); }
-    if (a==='acctOut'){ if (!(await ask('Sign out?', 'Your log stays on this device. Changes here won’t reach your other devices until you sign in again.', 'Sign out'))) return true; await FB.out(); renderSettings(); }
+    if (a==='acctOut'){
+      await Cloud.flush().catch(()=>{});
+      const unsent = Cloud.q.size;
+      if (!(await ask('Sign out?', (unsent ? `${unsent} change(s) haven’t uploaded yet (you seem to be offline) and will be lost. ` : 'Your log stays safe in your account. ')
+        + 'This device’s copy, including meal photos, is erased so the next person can’t see it.', 'Sign out'))) return true;
+      await FB.out(); await wipeLocal(); try{ localStorage.removeItem('ct-owner'); }catch(err){} location.reload(); }
   }catch(err){ st(authErr(err)); }
   return true;
 }
@@ -3244,6 +3321,7 @@ async function cleanupOrphanPhotos(){
 }
 (async function init(){
   BUILTIN = loadBuiltInFoods();
+  if (Cloud.on()) Gate.loading();   // nothing is usable until someone signs in
   state.persistent = await Store.open();
   await loadAll(); applyTheme();
   state.lastToday = dstr(new Date());
