@@ -2336,7 +2336,8 @@ function openOnlineSearch(q, onPick){
    Photos stay on the device they were taken on.
    The config below is public by design (it only names the project).
    --------------------------------------------------------------------- */
-const FIREBASE_CONFIG = null;
+const FIREBASE_CONFIG = {apiKey:'AIzaSyCSYBw306zmkOo6Ltq_Ktx_1NZwZSZt0Io', authDomain:'calorie-tools-94e6b.firebaseapp.com',
+  projectId:'calorie-tools-94e6b', storageBucket:'calorie-tools-94e6b.firebasestorage.app', messagingSenderId:'17274088069', appId:'1:17274088069:web:b1451341c599c5b4cd17ec'};
 const KV_SYNC = new Set(['settings','favorites','learned']);
 const Cloud = {
   user:null, unsub:null, q:new Map(), timer:null, applying:false, status:'', started:false, err:'',
