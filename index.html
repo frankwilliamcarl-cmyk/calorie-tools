@@ -8,7 +8,7 @@
 <meta name="description" content="A free, private calorie and macro tracker. Everything stays on your device.">
 <meta name="theme-color" content="#10b981">
 <!-- Privacy: this page loads nothing from the internet (no fonts, CDNs or analytics). The only outside requests are the optional 🌐 lookups you tap, which send just a search term or barcode. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov; manifest-src 'self'; worker-src 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; manifest-src 'self'; worker-src 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310b981'/%3E%3Ccircle cx='32' cy='34' r='17' fill='none' stroke='white' stroke-width='5'/%3E%3Ccircle cx='32' cy='34' r='7' fill='white'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -744,21 +744,28 @@ const Store = {
   },
   getAll(s){ return this.mem ? Promise.resolve([...this.mem[s].values()]) : this.tx(s,'readonly',st=>st.getAll()); },
   get(s,k){ return this.mem ? Promise.resolve(this.mem[s].get(k)) : this.tx(s,'readonly',st=>st.get(k)); },
-  put(s,o){ if (this.mem){ this.mem[s].set(this.key(s,o),o); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.put(o)); },
-  del(s,k){ if (this.mem){ this.mem[s].delete(k); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.delete(k)); },
+  // Synced stores get an "updatedAt" stamp and deletions leave a tombstone, so Drive sync can merge
+  // changes from several devices. {raw:true} skips this (used when applying synced/imported data).
+  put(s,o,opt={}){
+    if (SYNCED.has(s) && !opt.raw){ o.updatedAt = Date.now(); if (state.deleted[s+':'+this.key(s,o)]){ delete state.deleted[s+':'+this.key(s,o)]; saveKV('deleted', state.deleted, true); } Sync.changed(); }
+    if (this.mem){ this.mem[s].set(this.key(s,o),o); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.put(o)); },
+  del(s,k,opt={}){
+    if (SYNCED.has(s) && !opt.raw){ state.deleted[s+':'+k] = Date.now(); saveKV('deleted', state.deleted, true); Sync.changed(); }
+    if (this.mem){ this.mem[s].delete(k); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.delete(k)); },
   clear(s){ if (this.mem){ this.mem[s].clear(); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.clear()); },
 };
 const STORES = ['entries','photos','foods','weights','kv'];
+const SYNCED = new Set(['entries','foods','weights']);
 
 /* ---------------------------------------------------------------------
    APP STATE
    --------------------------------------------------------------------- */
 const MEALS = [['breakfast','Breakfast','🍳'],['lunch','Lunch','🥗'],['dinner','Dinner','🍲'],['snacks','Snacks','🍎']];
-const DEFAULT_SETTINGS = {goals:{kcal:2000,p:150,c:200,f:65,fib:30}, weightUnit:'lb', theme:'auto', showFiber:true, online:true, fdcKey:'',
+const DEFAULT_SETTINGS = {goals:{kcal:2000,p:150,c:200,f:65,fib:30}, weightUnit:'lb', theme:'auto', showFiber:true, online:true, fdcKey:'', sync:{on:false, clientId:'', photos:false, remember:true, last:0},
   coach:{on:true, tone:'tough', notify:false, times:{breakfast:'09:30', lunch:'13:30', dinner:'19:30', evening:'21:00'}}};
 const state = {
   view:'today', date:dstr(new Date()), range:7, foodTab:'all', foodCat:'',
-  entries:[], custom:[], weights:[], favorites:[], learned:{},
+  entries:[], custom:[], weights:[], favorites:[], learned:{}, deleted:{},
   settings: structuredClone(DEFAULT_SETTINGS), persistent:true,
 };
 let BUILTIN = [], ALL_FOODS = [], USAGE = {};
@@ -791,7 +798,7 @@ function rebuildFoods(){
   ALL_FOODS = [...state.custom.map(c=>makeFood({...c, custom:true})), ...BUILTIN];
   USAGE = {}; state.entries.forEach(e=>{ if(e.foodId) USAGE[e.foodId]=(USAGE[e.foodId]||0)+1; });
 }
-async function saveKV(key, value){ await Store.put('kv',{key, value}); }
+async function saveKV(key, value, quiet){ await Store.put('kv',{key, value, updatedAt:Date.now()}); if (!quiet) Sync.changed(); }
 
 /* ---------------------------------------------------------------------
    TOAST + CONFIRM (custom, so it works everywhere)
@@ -1451,8 +1458,9 @@ async function renderSettings(){
       <p class="muted small">Lookups only happen when you tap a 🌐 button. Only the search words or barcode number are sent, to USDA FoodData Central and Open Food Facts. Nothing from your log is sent. Results are saved as your own foods, so they work offline afterwards.</p>
       <label class="f" for="fdcKey">USDA API key (optional; the shared demo key allows about 30 searches an hour)</label>
       <input type="text" id="fdcKey" value="${esc(state.settings.fdcKey||'')}" placeholder="Free key from api.data.gov" autocomplete="off"></div>
+    ${syncCardHTML()}
     <div class="card"><h3>Your data</h3>
-      <p class="small">🔒 Everything — meals, photos, weights, settings — is stored only in this browser on this device. Nothing is ever uploaded. There are no accounts, analytics or trackers. (The optional 🌐 lookups send only a search term or barcode.)</p>
+      <p class="small">🔒 Everything — meals, photos, weights, settings — is stored only in this browser on this device. Nothing is ever uploaded. There are no accounts, analytics or trackers. (The optional 🌐 lookups send only a search term or barcode, and the optional Drive sync uploads only encrypted data.)</p>
       <p class="muted small">${est} ${persisted?'Storage is marked persistent.':''}</p>
       <label class="row small" style="margin:6px 0"><input type="checkbox" id="expPhotos" checked style="width:auto"> Include photos in export</label>
       <div class="row wrapr">
@@ -1465,11 +1473,13 @@ async function renderSettings(){
   const hint = ()=>{ const v = k=>+$(`[data-goal="${k}"]`).value||0; const k = v('p')*4+v('c')*4+v('f')*9;
     $('#goalHint').textContent = `Your macros add up to ${fmt(k)} kcal (protein ${fmt(v('p')*4)}, carbs ${fmt(v('c')*4)}, fat ${fmt(v('f')*9)}).`; };
   hint(); $('#main').oninput = e=>{ if (e.target.dataset.goal) hint(); };
-  $('#main').onchange = async e=>{ if (e.target.id==='fdcKey'){ state.settings.fdcKey = e.target.value.trim(); await saveSettings(); return toast('API key saved on this device'); }
+  $('#main').onchange = async e=>{ if (e.target.id==='syncClient'){ state.settings.sync.clientId = e.target.value.trim(); await saveSettings(); return toast('Client ID saved'); }
+    if (e.target.id==='fdcKey'){ state.settings.fdcKey = e.target.value.trim(); await saveSettings(); return toast('API key saved on this device'); }
     const k = e.target.dataset.rt; if (k){ state.settings.coach.times[k] = e.target.value; await saveSettings(); toast('Reminder time saved'); } };
   $('#main').onclick = async e=>{
     const th = e.target.closest('[data-th]'); if (th){ state.settings.theme = th.dataset.th; await saveSettings(); applyTheme(); renderSettings(); return; }
     const wu = e.target.closest('[data-wu]'); if (wu){ state.settings.weightUnit = wu.dataset.wu; await saveSettings(); renderSettings(); return; }
+    if (await handleSyncClick(e)) return;
     const cs = e.target.closest('[data-coach]'); if (cs){ const k=cs.dataset.coach; state.settings.coach.on = k!=='off'; if (k!=='off') state.settings.coach.tone=k; await saveSettings(); renderSettings(); return; }
     if (e.target.id==='notifyOn'){ await setNotify(e.target.checked); return; }
     if (e.target.id==='onlineOn'){ state.settings.online = e.target.checked; await saveSettings(); toast(e.target.checked?'Online lookups on':'Online lookups off'); return; }
@@ -1973,6 +1983,177 @@ function openOnlineSearch(q, onPick){
 }
 
 /* ---------------------------------------------------------------------
+   ENCRYPTED GOOGLE DRIVE SYNC (optional)
+   • Your data is encrypted ON THIS DEVICE with AES-256-GCM, using a key made
+     from your passphrase (PBKDF2-SHA-256, 310,000 rounds). Google only ever
+     stores scrambled bytes and can't read them. Nor can anyone else.
+   • It's kept in Drive's hidden "app data" folder. This app can't see your
+     other Drive files (scope: drive.appdata).
+   • Sync = download → decrypt → merge with this device → encrypt → upload.
+     Deletions sync too (via small "tombstone" records).
+   • The passphrase is never sent anywhere. If you lose it, the Drive copy
+     can't be recovered, though your on-device data is unaffected.
+   To set it up you need a free Google OAuth Client ID (see README).
+   --------------------------------------------------------------------- */
+const GOOGLE_CLIENT_ID = '';            // ← optional: paste your Client ID here so every device has it
+const SYNC_FILE = 'calorie-tools-sync.json';
+const DRIVE = 'https://www.googleapis.com';
+const Sync = {
+  token:null, tokenExp:0, busy:false, timer:null, gisLoaded:null,
+  clientId(){ return (state.settings.sync?.clientId || GOOGLE_CLIENT_ID || '').trim(); },
+  pass(){ try{ return sessionStorage.getItem('ct-pass') || localStorage.getItem('ct-pass') || ''; }catch(e){ return ''; } },
+  enabled(){ return !!state.settings.sync?.on; },
+  hasToken(){ return this.token && Date.now() < this.tokenExp - 60000; },
+  status(msg){ state.syncStatus = msg; const el = $('#syncStatus'); if (el) el.textContent = msg; const d=$('#syncDot'); if (d) d.title = msg; },
+  /** Called after any local change: sync again ~15 s later if we can do it silently. */
+  changed(){ if (!this.enabled()) return; clearTimeout(this.timer); this.timer = setTimeout(()=>{ if (this.hasToken() && this.pass()) this.run(); }, 15000); },
+  loadGIS(){   // Google's sign-in library, loaded only when you connect Drive
+    if (this.gisLoaded) return this.gisLoaded;
+    return this.gisLoaded = new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://accounts.google.com/gsi/client'; s.async=true;
+      s.onload=()=>res(); s.onerror=()=>{ this.gisLoaded=null; rej(new Error('Couldn’t load Google sign-in (offline?)')); }; document.head.appendChild(s); });
+  },
+  async signIn(prompt=''){
+    if (!this.clientId()) throw new Error('Add your Google Client ID first');
+    await this.loadGIS();
+    return new Promise((res,rej)=>{
+      const tc = google.accounts.oauth2.initTokenClient({client_id:this.clientId(), scope:'https://www.googleapis.com/auth/drive.appdata',
+        callback: r=>{ if (r.error) return rej(new Error(r.error_description||r.error)); this.token=r.access_token; this.tokenExp=Date.now()+(+r.expires_in||3600)*1000; res(); },
+        error_callback: e=>rej(new Error(e.message||e.type||'Sign-in cancelled'))});
+      tc.requestAccessToken({prompt});
+    });
+  },
+  async api(path, opts={}){
+    const r = await fetch(DRIVE+path, {...opts, headers:{Authorization:'Bearer '+this.token, ...(opts.headers||{})}});
+    if (r.status===401){ this.token=null; throw new Error('Google sign-in expired. Tap Sync now'); }
+    if (!r.ok) throw new Error('Drive error '+r.status);
+    return r;
+  },
+  async findFile(){
+    const q = encodeURIComponent(`name='${SYNC_FILE}'`);
+    const j = await (await this.api(`/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,modifiedTime)&orderBy=modifiedTime desc`)).json();
+    return j.files && j.files[0];
+  },
+  async upload(id, text){
+    if (id) return this.api(`/upload/drive/v3/files/${id}?uploadType=media`, {method:'PATCH', headers:{'Content-Type':'application/json'}, body:text});
+    const b = 'ct'+uid(), meta = JSON.stringify({name:SYNC_FILE, parents:['appDataFolder']});
+    const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${text}\r\n--${b}--`;
+    return this.api('/upload/drive/v3/files?uploadType=multipart', {method:'POST', headers:{'Content-Type':'multipart/related; boundary='+b}, body});
+  },
+  /** Full two-way sync. Pass interactive=true from a button tap (may show Google's sign-in popup). */
+  async run(interactive=false){
+    if (this.busy) return; this.busy = true;
+    try{
+      const pass = this.pass(); if (!pass) throw new Error('Set your sync passphrase first');
+      if (!this.hasToken()){ if (!interactive) throw new Error('Tap “Sync now” to sign in to Google again'); this.status('Signing in to Google…'); await this.signIn(''); }
+      this.status('Syncing…');
+      const file = await this.findFile();
+      if (file){
+        const enc = await (await this.api(`/drive/v3/files/${file.id}?alt=media`)).text();
+        const remote = await decryptJSON(enc, pass);          // throws on wrong passphrase
+        await mergeSnapshot(remote);
+      }
+      const snap = await buildSnapshot(!!state.settings.sync.photos);
+      await this.upload(file && file.id, await encryptJSON(snap, pass));
+      state.settings.sync.last = Date.now(); await saveKV('settings', state.settings, true);
+      this.status('Synced ' + new Date().toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}));
+      render();
+    }catch(e){ this.status('Not synced: ' + e.message); if (interactive) toast(e.message); }
+    finally{ this.busy = false; }
+  },
+};
+
+/* ---- crypto helpers (Web Crypto, built into the browser) ---- */
+function toB64(u8){ let s=''; for (let i=0;i<u8.length;i+=0x8000) s += String.fromCharCode.apply(null, u8.subarray(i,i+0x8000)); return btoa(s); }
+function fromB64(b){ const s=atob(b), u=new Uint8Array(s.length); for (let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; }
+async function gz(u8, dir){ const st = new Blob([u8]).stream().pipeThrough(dir==='c' ? new CompressionStream('gzip') : new DecompressionStream('gzip')); return new Uint8Array(await new Response(st).arrayBuffer()); }
+async function passKey(pass, salt, iter){
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2', salt, iterations:iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['encrypt','decrypt']);
+}
+async function encryptJSON(obj, pass){
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 310000;
+  let data = new TextEncoder().encode(JSON.stringify(obj)); const z = 'CompressionStream' in window; if (z) data = await gz(data,'c');
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, await passKey(pass, salt, iter), data));
+  return JSON.stringify({app:'Calorie Tools', format:'encrypted-backup', v:1, alg:'AES-256-GCM', kdf:'PBKDF2-SHA256', iter, z, salt:toB64(salt), iv:toB64(iv), ct:toB64(ct)});
+}
+async function decryptJSON(text, pass){
+  const o = JSON.parse(text);
+  let data;
+  try{ data = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv:fromB64(o.iv)}, await passKey(pass, fromB64(o.salt), o.iter), fromB64(o.ct))); }
+  catch(e){ throw new Error('Wrong passphrase (or the backup is damaged)'); }
+  if (o.z) data = await gz(data,'d');
+  return JSON.parse(new TextDecoder().decode(data));
+}
+
+/* ---- snapshot + merge ---- */
+async function buildSnapshot(withPhotos){
+  const kv = new Map((await Store.getAll('kv')).map(r=>[r.key, r]));
+  const snap = {app:'Calorie Tools', version:2, exportedAt:new Date().toISOString(), entries:state.entries, customFoods:state.custom, weights:state.weights,
+    deleted:state.deleted, settings:state.settings, favorites:state.favorites, learned:state.learned,
+    kvTimes:{settings:kv.get('settings')?.updatedAt||0, favorites:kv.get('favorites')?.updatedAt||0}, photos:[]};
+  if (withPhotos) for (const p of await Store.getAll('photos')) snap.photos.push({id:p.id, date:p.date, meal:p.meal, description:p.description, createdAt:p.createdAt, dataUrl: await blobToDataURL(p.blob)});
+  return snap;
+}
+const stamp = o => o.updatedAt || o.createdAt || 0;
+async function mergeSnapshot(r){
+  const del = {...(r.deleted||{})}; for (const [k,t] of Object.entries(state.deleted)) del[k] = Math.max(del[k]||0, t);
+  const mergeList = async (store, local, remote, keyOf)=>{
+    const m = new Map(local.map(o=>[keyOf(o), o]));
+    for (const o of remote||[]){ const k=keyOf(o), l=m.get(k); if ((del[store+':'+k]||0) >= stamp(o)) continue; if (!l || stamp(o) > stamp(l)){ m.set(k,o); await Store.put(store,o,{raw:true}); } }
+    for (const [k,o] of [...m]) if ((del[store+':'+k]||0) >= stamp(o)){ m.delete(k); await Store.del(store,k,{raw:true}); }
+    return [...m.values()];
+  };
+  state.entries = await mergeList('entries', state.entries, r.entries, o=>o.id);
+  state.custom  = await mergeList('foods', state.custom, r.customFoods, o=>o.id);
+  state.weights = await mergeList('weights', state.weights, r.weights, o=>o.date);
+  state.deleted = del; await saveKV('deleted', del, true);
+  const kv = new Map((await Store.getAll('kv')).map(x=>[x.key, x]));
+  if ((r.kvTimes?.favorites||0) > (kv.get('favorites')?.updatedAt||0)){ state.favorites = r.favorites||[]; await Store.put('kv',{key:'favorites', value:state.favorites, updatedAt:r.kvTimes.favorites}); }
+  if ((r.kvTimes?.settings||0) > (kv.get('settings')?.updatedAt||0)){
+    // goals, coach and preferences follow the newest device; Drive connection details stay per-device
+    const keepSync = state.settings.sync;
+    state.settings = Object.assign(structuredClone(DEFAULT_SETTINGS), r.settings||{}, {sync:keepSync});
+    await Store.put('kv',{key:'settings', value:state.settings, updatedAt:r.kvTimes.settings}); applyTheme();
+  }
+  state.learned = Object.assign({}, r.learned||{}, state.learned); await saveKV('learned', state.learned, true);
+  const have = new Set((await Store.getAll('photos')).map(p=>p.id));
+  for (const p of r.photos||[]) if (!have.has(p.id) && p.dataUrl) await Store.put('photos', {id:p.id, date:p.date, meal:p.meal, description:p.description, createdAt:p.createdAt, blob:dataURLToBlob(p.dataUrl)});
+  rebuildFoods();
+}
+
+/* ---- settings UI ---- */
+function syncCardHTML(){
+  const s = state.settings.sync, hasPass = !!Sync.pass();
+  return `<div class="card"><h3>Google Drive sync (encrypted)</h3>
+    <p class="small">Keeps your phone and computer in step. Everything is encrypted on this device with your passphrase before upload, so Google only stores scrambled data. It uses Drive’s hidden app folder and can’t see your other files.</p>
+    <label class="row small"><input type="checkbox" id="syncOn" style="width:auto" ${s.on?'checked':''}> Turn on sync</label>
+    ${s.on?`
+    <label class="f" for="syncClient">Google OAuth Client ID</label>
+    <input type="text" id="syncClient" value="${esc(s.clientId||GOOGLE_CLIENT_ID)}" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off">
+    <label class="f" for="syncPass">Sync passphrase (use the same one on every device)</label>
+    <div class="row"><input type="password" id="syncPass" placeholder="${hasPass?'•••••••• saved on this device':'At least 8 characters'}" autocomplete="new-password"><button class="btn" data-action="savePass">Save</button></div>
+    <label class="row small" style="margin-top:6px"><input type="checkbox" id="syncRemember" style="width:auto" ${s.remember!==false?'checked':''}> Remember passphrase on this device (otherwise only until you close the app)</label>
+    <label class="row small"><input type="checkbox" id="syncPhotos" style="width:auto" ${s.photos?'checked':''}> Include photos (larger, slower sync)</label>
+    <p class="muted small" id="syncStatus">${esc(state.syncStatus || (s.last ? 'Last synced ' + new Date(s.last).toLocaleString() : 'Not synced yet'))}</p>
+    <div class="row wrapr"><button class="btn primary" data-action="syncNow">🔄 Sync now</button>${Sync.token?'<button class="btn" data-action="syncSignOut">Sign out of Google</button>':''}</div>
+    <p class="muted small">If you forget the passphrase, the Drive copy can’t be opened by anyone, including you. Your on-device data stays safe either way.</p>`:''}
+  </div>`;
+}
+async function handleSyncClick(e){
+  const id = e.target.id, a = e.target.closest('[data-action]')?.dataset.action, s = state.settings.sync;
+  if (id==='syncOn'){ s.on = e.target.checked; await saveSettings(); renderSettings(); return true; }
+  if (id==='syncPhotos'){ s.photos = e.target.checked; await saveSettings(); return true; }
+  if (id==='syncRemember'){ s.remember = e.target.checked; await saveSettings(); const p=Sync.pass(); try{ localStorage.removeItem('ct-pass'); if (p){ sessionStorage.setItem('ct-pass',p); if (s.remember) localStorage.setItem('ct-pass',p); } }catch(err){} return true; }
+  if (a==='savePass'){ const c=$('#syncClient'); if (c && c.value.trim()!==(s.clientId||'')){ s.clientId=c.value.trim(); await saveSettings(); }
+    const p = $('#syncPass').value; if (p.length<8) { toast('Use at least 8 characters'); return true; }
+    try{ sessionStorage.setItem('ct-pass', p); if (s.remember!==false) localStorage.setItem('ct-pass', p); else localStorage.removeItem('ct-pass'); }catch(err){}
+    $('#syncPass').value=''; toast('Passphrase saved on this device'); renderSettings(); return true; }
+  if (a==='syncNow'){ const c=$('#syncClient'); if (c && c.value.trim()!==(s.clientId||'')){ s.clientId=c.value.trim(); await saveSettings(); } await Sync.run(true); renderSettings(); return true; }
+  if (a==='syncSignOut'){ try{ if (Sync.token && window.google) google.accounts.oauth2.revoke(Sync.token, ()=>{}); }catch(err){} Sync.token=null; renderSettings(); toast('Signed out of Google'); return true; }
+  return false;
+}
+
+/* ---------------------------------------------------------------------
    ROUTING + GLOBAL EVENTS
    --------------------------------------------------------------------- */
 function render(){
@@ -2046,6 +2227,8 @@ async function loadAll(){
   state.settings.coach.times = Object.assign({}, DEFAULT_SETTINGS.coach.times, state.settings.coach.times||{});
   state.favorites = kv.get('favorites') || [];
   state.learned = kv.get('learned') || {};
+  state.deleted = kv.get('deleted') || {};
+  state.settings.sync = Object.assign({on:false, clientId:'', photos:false, remember:true, last:0}, state.settings.sync||{});
   state.entries = await Store.getAll('entries');
   state.custom = await Store.getAll('foods');
   state.weights = await Store.getAll('weights');
@@ -2063,6 +2246,7 @@ async function cleanupOrphanPhotos(){
   render();
   cleanupOrphanPhotos().catch(()=>{});
   checkReminders();
+  document.addEventListener('visibilitychange', ()=>{ if (!document.hidden && Sync.enabled() && Sync.hasToken() && Sync.pass()) Sync.run(); });
   // Offline support: only when served over http(s) with sw.js next to this file. Never phones home.
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
     navigator.serviceWorker.register('sw.js').catch(()=>{});
