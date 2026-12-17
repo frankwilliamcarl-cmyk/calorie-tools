@@ -1554,7 +1554,7 @@ const EAN_L = ['3211','2221','2122','1411','1132','1231','1114','1312','1213','3
 const EAN_G = EAN_L.map(p=>p.slice().reverse());
 const EAN_PARITY = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
 /** Digits only; 12-digit UPC-A is stored as 13-digit EAN ("0" + code) so both scan paths agree. */
-function normCode(c){ c = String(c||'').replace(/\D/g,''); return c.length===12 ? '0'+c : c; }
+function normCode(c){ c = String(c||'').replace(/\D/g,''); if (c.length===14 && c[0]==='0') c = c.slice(1); return c.length===12 ? '0'+c : c; }
 function eanChecksumOk(code){
   const d=[...code].map(Number), n=d.length; let s=0;
   for (let i=0;i<n-1;i++) s += d[i] * ((n-1-i)%2===1 ? 3 : 1);
@@ -1585,6 +1585,93 @@ function tryEAN(runs, i, type){
   if (type===13){ const f = EAN_PARITY.indexOf(parity); if (f<0) return null; code = f + digits; }
   return eanChecksumOk(code) ? code : null;
 }
+/* UPC-E: the short, squarish barcode common on cans and bottles. 6 digits whose
+   odd/even pattern encodes the number system and check digit; expands to UPC-A. */
+const UPCE_PARITY = ['EEEOOO','EEOEOO','EEOOEO','EEOOOE','EOEEOO','EOOEEO','EOOOEE','EOEOEO','EOEOOE','EOOEOE'];
+function upceToUpca(ns, d, chk){
+  const [a,b,c,e,f,g] = d; let body;
+  if (g<=2) body = `${a}${b}${g}0000${c}${e}${f}`;
+  else if (g===3) body = `${a}${b}${c}00000${e}${f}`;
+  else if (g===4) body = `${a}${b}${c}${e}00000${f}`;
+  else body = `${a}${b}${c}${e}${f}0000${g}`;
+  return `${ns}${body}${chk}`;
+}
+function tryUPCE(runs, i){
+  const nRuns = 33, mods = 51;
+  if (i<1 || i+nRuns>runs.length) return null;
+  const seg = runs.slice(i, i+nRuns), m = seg.reduce((a,b)=>a+b,0)/mods;
+  if (runs[i-1] < m*3 || (i+nRuns<runs.length && runs[i+nRuns] < m*3)) return null;
+  for (const k of [0,1,2,27,28,29,30,31,32]) if (seg[k]<m*0.4 || seg[k]>m*1.9) return null;
+  const digits=[]; let par='';
+  for (let k=0;k<6;k++){ const g=seg.slice(3+k*4,7+k*4), s=g[0]+g[1]+g[2]+g[3]; if (s<m*5||s>m*9) return null;
+    const a=matchDigit(g,EAN_L), b=matchDigit(g,EAN_G), best=a.err<=b.err?a:b; if (best.err>1.5) return null;
+    digits.push(best.d); par += a.err<=b.err ? 'O' : 'E'; }
+  for (const ns of [0,1]){
+    const chk = UPCE_PARITY.indexOf(ns===0 ? par : par.replace(/[OE]/g, x=>x==='O'?'E':'O'));
+    if (chk<0) continue;
+    const upca = upceToUpca(ns, digits, chk);
+    if (eanChecksumOk(upca)) return '0'+upca;
+  }
+  return null;
+}
+/* DAMAGED BARCODES: when no single scan line reads cleanly, every line still
+   contributes the digits it CAN read. Digits are voted on across all lines, and
+   one fully unreadable digit is recovered from the check digit. */
+const EAN_BITS_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const EAN_BITS_G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+const EAN_BITS_R = EAN_BITS_L.map(b=>b.replace(/./g,c=>c==='1'?'0':'1'));
+/** Find start + end guards in a binarized line, then read each digit by sampling
+    its 7 modules at their expected positions. A scratch through one digit only
+    loses that digit, not everything after it. */
+function partialRow(d, acc){
+  const runs=[], starts=[]; let cur=d[0], len=0, pos=0;
+  for (let i=0;i<d.length;i++){ if (d[i]===cur) len++; else { runs.push(len); starts.push(pos); pos=i; cur=d[i]; len=1; } }
+  runs.push(len); starts.push(pos);
+  const firstDark = d[0]===1, dark = i=>(i%2===0)===firstDark;
+  const guard = i=>{ const a=runs[i],b=runs[i+1],c=runs[i+2], m=(a+b+c)/3; return [a,b,c].every(x=>x>m*0.5&&x<m*1.6) ? m : 0; };
+  const S=[], E=[];
+  for (let i=1;i+3<runs.length;i++){
+    if (!dark(i)) continue; const m = guard(i); if (!m) continue;
+    if (runs[i-1] >= m*4) S.push({x:starts[i], m});
+    if (i+3<runs.length && runs[i+3] >= m*4) E.push({x:starts[i+2]+runs[i+2], m});
+    if (i+3===runs.length-1 && false) {}
+  }
+  for (const st of S) for (const en of E){
+    const m = (en.x-st.x)/95; if (m<1.2 || m<st.m*0.6 || m>st.m*1.6) continue;
+    const bit = j=>{ const x0=st.x+j*m, a=Math.floor(x0+m*0.25), b=Math.max(a+1,Math.ceil(x0+m*0.75)); let s=0; for (let x=a;x<b;x++) s+=d[x]; return s*2 >= (b-a) ? '1':'0'; };
+    const row=[]; let n=0;
+    for (let k=0;k<12;k++){
+      const o = k<6 ? 3+k*7 : 50+(k-6)*7; let bits=''; for (let j=0;j<7;j++) bits+=bit(o+j);
+      let hit = null;
+      if (k<6){ let i=EAN_BITS_L.indexOf(bits); if (i>=0) hit={d:i,p:'L'}; else { i=EAN_BITS_G.indexOf(bits); if (i>=0) hit={d:i,p:'G'}; } }
+      else { const i=EAN_BITS_R.indexOf(bits); if (i>=0) hit={d:i,p:''}; }
+      row.push(hit); if (hit) n++;
+    }
+    if (n>=5) acc.push(row);
+  }
+}
+function assembleEAN13(rows){
+  if (rows.length<2) return null;
+  const pick = [];
+  for (let k=0;k<12;k++){
+    const votes = new Map(); rows.forEach(r=>{ if (r[k]){ const key=r[k].d+r[k].p; votes.set(key,(votes.get(key)||0)+1); } });
+    const sorted = [...votes].sort((a,b)=>b[1]-a[1]);
+    if (!sorted.length || (sorted[1] && sorted[1][1]===sorted[0][1])) pick.push(null);
+    else pick.push({d:+sorted[0][0][0], p:sorted[0][0].slice(1), n:sorted[0][1]});
+  }
+  const missing = pick.map((x,k)=>x?null:k).filter(k=>k!=null);
+  if (missing.length>1) return null;
+  if (missing.length===1 && pick.some(x=>x && x.n<2)) return null;   // recovering a digit needs solid agreement elsewhere
+  const sols = new Set();
+  const digitsFor = k=> pick[k] ? [pick[k]] : (k<6 ? [0,1,2,3,4,5,6,7,8,9].flatMap(d=>[{d,p:'L'},{d,p:'G'}]) : [0,1,2,3,4,5,6,7,8,9].map(d=>({d,p:''})));
+  const k0 = missing[0];
+  for (const alt of (k0==null ? [null] : digitsFor(k0))){
+    const ds = pick.map((x,k)=> k===k0 ? alt : x);
+    const f = EAN_PARITY.indexOf(ds.slice(0,6).map(x=>x.p).join('')); if (f<0) continue;
+    const code = f + ds.map(x=>x.d).join(''); if (eanChecksumOk(code)) sols.add(code);
+  }
+  return sols.size===1 ? [...sols][0] : null;
+}
 function decodeBits(d){
   const runs=[]; let cur=d[0], len=0;
   for (let i=0;i<d.length;i++){ if (d[i]===cur) len++; else { runs.push(len); cur=d[i]; len=1; } }
@@ -1592,7 +1679,7 @@ function decodeBits(d){
   const firstDark = d[0]===1;
   for (let i=1;i<runs.length;i++){
     if ((i%2===0)!==firstDark) continue;              // only start on a dark bar
-    const r = tryEAN(runs,i,13) || tryEAN(runs,i,8); if (r) return r;
+    const r = tryEAN(runs,i,13) || tryEAN(runs,i,8) || tryUPCE(runs,i); if (r) return r;
   }
   return null;
 }
@@ -1604,26 +1691,48 @@ function binarize(L, mode){
     for (let i=0;i<n;i++){ const a=Math.max(0,i-w), b=Math.min(n,i+w+1); dark[i] = L[i] < (pre[b]-pre[a])/(b-a) - 6 ? 1 : 0; } }
   return dark;
 }
-function decodeLine(L){
+function decodeLine(L, acc){
   for (const mode of [0,1]){
     const d = binarize(L, mode); if (!d) continue;
-    const r = decodeBits(d) || decodeBits(d.slice().reverse()); if (r) return r;   // also upside-down
+    const dr = d.slice().reverse();
+    const r = decodeBits(d) || decodeBits(dr); if (r) return r;   // also upside-down
+    if (acc){ partialRow(d, acc.f); partialRow(dr, acc.r); }
   }
   return null;
 }
 /** Scan horizontal and vertical lines across an image for a barcode. */
-function decodeImageData(img, fracs=[.5,.45,.55,.4,.6,.35,.65,.3,.7,.25,.75,.2,.8]){
+function decodeImageData(img, fracs=[.5,.45,.55,.4,.6,.35,.65,.3,.7,.25,.75,.2,.8], dense=false){
   const {data,width:w,height:h} = img, lum = i=>data[i]*.299+data[i+1]*.587+data[i+2]*.114;
-  for (const f of fracs){ const y=Math.floor(h*f), L=new Float32Array(w); for (let x=0;x<w;x++) L[x]=lum((y*w+x)*4); const r=decodeLine(L); if (r) return r; }
-  for (const f of fracs){ const x=Math.floor(w*f), L=new Float32Array(h); for (let y=0;y<h;y++) L[y]=lum((y*w+x)*4); const r=decodeLine(L); if (r) return r; }
+  if (dense){ fracs = []; for (let f=0.06; f<0.95; f+=0.02) fracs.push(f); }   // many lines for damaged codes
+  const H = {f:[], r:[]}, V = {f:[], r:[]};
+  for (const f of fracs){ const y=Math.floor(h*f), L=new Float32Array(w); for (let x=0;x<w;x++) L[x]=lum((y*w+x)*4); const r=decodeLine(L,H); if (r) return r; }
+  for (const f of fracs){ const x=Math.floor(w*f), L=new Float32Array(h); for (let y=0;y<h;y++) L[y]=lum((y*w+x)*4); const r=decodeLine(L,V); if (r) return r; }
+  return assembleEAN13(H.f) || assembleEAN13(H.r) || assembleEAN13(V.f) || assembleEAN13(V.r);
+}
+/* QR codes: decoded with jsQR (Apache-2.0, bundled as jsQR.js, loaded only when scanning).
+   Product QR codes (GS1 Digital Link) carry the barcode number as ".../01/<GTIN>". */
+let _jsqr = null;
+function loadJsQR(){
+  if (window.jsQR) return Promise.resolve(true);
+  return _jsqr || (_jsqr = new Promise(res=>{ const s=document.createElement('script'); s.src='jsQR.js'; s.onload=()=>res(!!window.jsQR); s.onerror=()=>{ _jsqr=null; res(false); }; document.head.appendChild(s); }));
+}
+function gtinFromText(t){
+  t = String(t||'').trim();
+  let m = t.match(/(?:^|[\/(])01[\/)]?(\d{14})/); if (m) return normCode(m[1]);
+  if (/^\d{8,14}$/.test(t)) return normCode(t);
   return null;
+}
+function decodeQR(img){
+  if (!window.jsQR) return null;
+  const r = window.jsQR(img.data, img.width, img.height, {inversionAttempts:'attemptBoth'});
+  return r ? (gtinFromText(r.data) || {qr:r.data}) : null;
 }
 let _detector;
 async function getDetector(){
   if (_detector!==undefined) return _detector;
   _detector = null;
   try{ if ('BarcodeDetector' in window){
-    const ok = (await BarcodeDetector.getSupportedFormats()).filter(f=>['ean_13','ean_8','upc_a','upc_e'].includes(f));
+    const ok = (await BarcodeDetector.getSupportedFormats()).filter(f=>['ean_13','ean_8','upc_a','upc_e','qr_code','data_matrix'].includes(f));
     if (ok.length) _detector = new BarcodeDetector({formats: ok}); } }catch(e){}
   return _detector;
 }
@@ -1633,12 +1742,15 @@ async function decodeImageFile(file){
   try{
     const img = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
     const det = await getDetector();
-    if (det){ try{ const r = await det.detect(img); if (r[0]) return normCode(r[0].rawValue); }catch(e){} }
+    if (det){ try{ const r = await det.detect(img); for (const x of r){ const g = gtinFromText(x.rawValue); if (g) return g; } }catch(e){} }
+    await loadJsQR();
     for (const max of [1000, 1600, 640]){
       const s = Math.min(1, max/Math.max(img.naturalWidth,img.naturalHeight));
       const c = document.createElement('canvas'); c.width=Math.round(img.naturalWidth*s); c.height=Math.round(img.naturalHeight*s);
       const ctx = c.getContext('2d', {willReadFrequently:true}); ctx.drawImage(img,0,0,c.width,c.height);
-      const r = decodeImageData(ctx.getImageData(0,0,c.width,c.height)); if (r) return normCode(r);
+      const data = ctx.getImageData(0,0,c.width,c.height);
+      const r = decodeImageData(data, undefined, true); if (r) return normCode(r);
+      const q = decodeQR(data); if (q) return q;
     }
     return null;
   } finally { URL.revokeObjectURL(url); }
@@ -1649,54 +1761,68 @@ async function decodeImageFile(file){
  * already linked to this barcode or one the user creates from the label now.
  */
 function openScanner(onFood){
-  let stream=null, timer=null, stopped=false, last=null;
+  let stream=null, timer=null, stopped=false, last=null, frames=0;
   openModal(`<div class="panel-h"><button class="iconbtn" data-x="close" aria-label="Close">✕</button><h2>Scan a barcode</h2></div>
     <div class="scanbox" id="scanBox"><video id="scanVideo" playsinline muted autoplay></video><div class="aim"></div></div>
-    <p class="small" id="scanStatus">Starting camera…</p>
+    <p class="small" id="scanStatus">Starting camera… (allow camera access if asked)</p>
     <div class="row wrapr"><button class="btn primary" data-x="photo">📷 Scan from a photo</button></div>
     <label class="f" for="bcManual">Or type the number under the barcode</label>
     <div class="row"><input type="text" id="bcManual" inputmode="numeric" autocomplete="off" placeholder="e.g. 012345678905"><button class="btn primary" data-x="manual">Look up</button></div>
-    <p class="muted small">Barcodes are matched against foods saved on this device first. Nothing goes online unless you tap a 🌐 button.</p>`);
+    <p class="muted small">Reads standard, short (UPC-E) and QR product codes. Your saved foods are checked first${onlineOn()?', then Open Food Facts (only the barcode number is sent)':''}.</p>`);
   const status = t=>{ const s=$('#scanStatus'); if (s) s.textContent = t; };
-  const stop = ()=>{ stopped=true; clearTimeout(timer); if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null; };
+  const killCam = ()=>{ if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null; };
+  const noCam = msg=>{ stopped=true; clearTimeout(timer); killCam(); $('#scanBox')?.remove(); status(msg); };
+  let pendingT, blackT;
+  const stop = ()=>{ stopped=true; clearTimeout(timer); clearTimeout(pendingT); clearTimeout(blackT); killCam(); };
   modalCleanup = stop;
-  const found = code=>{ stop(); try{ navigator.vibrate?.(60); }catch(e){} handleBarcode(code, onFood); };
-  // Some embedded viewers (e.g. app previews) never answer the camera request or give a black feed:
-  // after 4 s with no real video frames, fall back to "Scan from a photo".
-  const fallback = setTimeout(()=>{ const v=$('#scanVideo'); if (!stopped && (!v || !v.videoWidth)) { if (stream) stream.getTracks().forEach(t=>t.stop()); stream=null; stopped=true;
-      $('#scanBox')?.remove(); status('The live camera isn’t available here. Tap “Scan from a photo” (choose a photo from your library if Take Photo is black), or type the number.'); } }, 4000);
-  const oldStop = stop; modalCleanup = ()=>{ clearTimeout(fallback); oldStop(); };
+  const found = code=>{
+    if (code && typeof code==='object'){ status(`That QR code isn’t a product barcode (${String(code.qr).slice(0,60)}). Try the striped barcode instead.`); return false; }
+    stop(); try{ navigator.vibrate?.(60); }catch(e){} handleBarcode(normCode(code), onFood); return true;
+  };
+  const tip = 'Tap “Scan from a photo” (choose Photo Library if Take Photo is black), or type the number.';
+  // If the camera request is never answered (embedded viewers), give up after 20 s.
+  pendingT = setTimeout(()=>{ if (!stream && !stopped) noCam('The live camera didn’t start. ' + tip); }, 20000);
+  loadJsQR();
   (async()=>{
     try{
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera api');
-      stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment', width:{ideal:1280}, height:{ideal:720}}, audio:false});
-      if (stopped){ stream.getTracks().forEach(t=>t.stop()); return; }
+      stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
+      clearTimeout(pendingT);
+      if (stopped){ killCam(); return; }
+      try{ await stream.getVideoTracks()[0].applyConstraints({advanced:[{focusMode:'continuous'}]}); }catch(e){}
       const v = $('#scanVideo'); v.srcObject = stream; await v.play().catch(()=>{});
-      status('Line the barcode up inside the box.');
+      // A camera that starts but never shows a picture: fall back after 5 s.
+      blackT = setTimeout(()=>{ if (!stopped && !v.videoWidth) noCam('The camera feed stayed black. ' + tip); }, 5000);
+      status('Hold the barcode inside the box, about a hand’s width away, until it buzzes.');
       const det = await getDetector();
       const c = document.createElement('canvas'), ctx = c.getContext('2d',{willReadFrequently:true});
       const tick = async ()=>{
         if (stopped) return;
         try{
           if (v.readyState>=2 && v.videoWidth){
-            let code = null;
-            if (det){ const r = await det.detect(v); if (r[0]) code = normCode(r[0].rawValue); if (code) return found(code); }
+            frames++;
+            if (det){ const r = await det.detect(v); for (const x of r){ const g = gtinFromText(x.rawValue); if (g) return found(g); } }
             else {
-              const s = Math.min(1, 800/v.videoWidth); c.width = Math.round(v.videoWidth*s); c.height = Math.round(v.videoHeight*s);
-              ctx.drawImage(v,0,0,c.width,c.height);
-              code = decodeImageData(ctx.getImageData(0,0,c.width,c.height), [.5,.46,.54,.42,.58,.38,.62]);
-              if (code && code===last) return found(normCode(code));   // two matching reads = confident
+              // Full-resolution crop of the middle of the picture: small barcodes keep enough detail.
+              const vw=v.videoWidth, vh=v.videoHeight, sw=Math.round(vw*0.84), sh=Math.round(vh*0.5), sx=Math.round((vw-sw)/2), sy=Math.round((vh-sh)/2);
+              const k = Math.min(1, 1280/sw); c.width=Math.round(sw*k); c.height=Math.round(sh*k);
+              ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+              const img = ctx.getImageData(0,0,c.width,c.height);
+              let code = decodeImageData(img, [.5,.44,.56,.38,.62,.32,.68,.26,.74]);
+              if (code && code===last) return found(code);      // two matching reads = confident
               last = code;
+              if (!code && frames%4===0){ const q = decodeQR(img); if (q && typeof q==='string') return found(q); if (q) found(q); }
             }
           }
         }catch(e){}
-        timer = setTimeout(tick, det ? 150 : 120);
+        timer = setTimeout(tick, det ? 150 : 90);
       };
       tick();
     }catch(e){
-      clearTimeout(fallback);
-      $('#scanBox')?.remove();
-      status(location.protocol==='https:'||location.hostname==='localhost' ? 'The live camera is blocked here (no permission, or this page is shown inside another app). Tap “Scan from a photo”, take a close, sharp photo of the barcode, or type the number.' : 'The live camera needs the app served over HTTPS. Tap “Scan from a photo” or type the number.');
+      clearTimeout(pendingT);
+      noCam(location.protocol==='https:'||location.hostname==='localhost'
+        ? 'The live camera is blocked (camera permission is off, or this page is inside another app). On iPhone: Settings → Safari → Camera → Allow. ' + tip
+        : 'The live camera needs the app served over HTTPS. ' + tip);
     }
   })();
   $('#modalPanel').onclick = async e=>{
@@ -1704,11 +1830,11 @@ function openScanner(onFood){
     if (x==='close') closeModal();
     if (x==='photo'){ scanPhotoCallback = async file=>{
         status('Reading barcode…'); const code = await decodeImageFile(file);
-        if (code) found(code); else status('Couldn’t read a barcode in that photo. Get closer, keep it flat and sharp, or type the number.'); };
+        if (code) found(code); else status('Couldn’t read a barcode in that photo. Fill the frame with the barcode, keep it flat and sharp, or type the number.'); };
       $('#barcodePhotoInput').click(); }
     if (x==='manual'){ const code = normCode($('#bcManual').value);
       if (![8,13].includes(code.length)) return status('Barcodes have 8, 12 or 13 digits.');
-      if (!eanChecksumOk(code)) toast('That number’s check digit looks off. Saved anyway.');
+      if (!eanChecksumOk(code)) toast('That number’s check digit looks off. Trying it anyway.');
       found(code); }
   };
   $('#bcManual').onkeydown = e=>{ if (e.key==='Enter') $('[data-x="manual"]').click(); };
@@ -1718,6 +1844,17 @@ $('#barcodePhotoInput').addEventListener('change', e=>{ const f=e.target.files[0
 function handleBarcode(code, onFood){
   const food = ALL_FOODS.find(f=>f.barcode && normCode(f.barcode)===code);
   if (food){ closeModal(); toast(`Found: ${food.name}`); onFood(food); return; }
+  if (onlineOn()){
+    // Unknown here: ask Open Food Facts automatically (sends only the barcode number).
+    openModal(`<div class="panel-h"><h2>Looking up ${esc(code)}…</h2></div><p class="small">Checking Open Food Facts. Only the barcode number is sent.</p>`);
+    lookupBarcodeOnline(code).then(f=>{
+      if (!f) throw new Error('not found');
+      openCustomFoodForm({...f, barcode:code}, food=>onFood(food), `Found on <b>Open Food Facts</b>. Check it against the label, then tap Save. Next scan of this product is instant and works offline.`);
+    }).catch(err=>{
+      openCustomFoodForm({barcode:code, label:'serving'}, f=>onFood(f), `Barcode <b>${esc(code)}</b> ${err.message==='not found'?'isn’t in Open Food Facts yet':'couldn’t be looked up ('+esc(err.message)+')'}. Enter the values from the nutrition label once, and next time it’s instant.`);
+    });
+    return;
+  }
   openCustomFoodForm({barcode:code, label:'serving'}, f=>onFood(f),
     `New barcode <b>${esc(code)}</b>. Enter the values from the nutrition label once. Next time you scan it, it’s instant.`
     + (onlineOn() ? `<div style="margin-top:8px"><button class="btn sm" data-x="offLookup">🌐 Look it up on Open Food Facts</button> <span class="small">Sends only the barcode number.</span><div class="small" id="offStatus"></div></div>` : ''));
