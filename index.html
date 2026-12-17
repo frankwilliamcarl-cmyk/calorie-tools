@@ -1651,7 +1651,7 @@ async function renderSettings(){
   try{ if (navigator.storage?.estimate){ const e = await quick(navigator.storage.estimate(), null); if (e) est = `Using about ${(e.usage/1048576).toFixed(1)} MB on this device.`; } }catch(e){}
   const persisted = navigator.storage?.persisted ? await quick(navigator.storage.persisted(), false) : false;
   if (state.view!=='settings') return;
-  $('#main').innerHTML = `${Cloud.on() ? accountCardHTML() : ''}
+  $('#main').innerHTML = `${Cloud.on() ? accountCardHTML() + Signups.cardHTML() : ''}
     <div class="card"><h3>Daily goals</h3>
       <div class="mgrid">${[['kcal','Calories'],['p','Protein g'],['c','Carbs g'],['f','Fat g'],['fib','Fiber g']].map(([k,l])=>`<div><label>${l}</label><input type="number" inputmode="numeric" data-goal="${k}" value="${g[k]}"></div>`).join('')}</div>
       <p class="muted small" id="goalHint"></p>
@@ -2829,6 +2829,7 @@ const Cloud = {
     if (owner && owner !== u.uid){ Gate.loading(); await wipeLocal(); try{ localStorage.setItem('ct-owner', u.uid); }catch(e){} location.reload(); return; }
     try{ localStorage.setItem('ct-owner', u.uid); }catch(e){}
     Gate.hide();
+    Signups.start(u);
     this.setStatus('Syncing…');
     try{
       await this.firstSync();
@@ -2900,6 +2901,43 @@ const authErr = e=>({'auth/invalid-credential':'Wrong email or password.', 'auth
   'auth/invalid-email':'That email doesn’t look right.', 'auth/popup-closed-by-user':'Sign-in window was closed.', 'auth/popup-blocked':'The sign-in window was blocked. Allow pop-ups, or use email and password.',
   'auth/unauthorized-domain':'This website isn’t on the Firebase “Authorized domains” list yet (setup step 3).', 'auth/operation-not-allowed':'That sign-in method isn’t turned on in Firebase (setup step 3).',
   'auth/network-request-failed':'No connection. Try again when you’re online.'}[e.code] || e.message);
+/* ---------------------------------------------------------------------
+   ACCOUNT COUNTER for the app's owner. Each account adds one record under
+   "signups" holding only a timestamp (no email, no name). The database
+   rules let anyone create their own record, but only the owner's account
+   can read the list. For everyone else the read is refused and nothing
+   shows. The owner sees the total in Settings and gets a notification when
+   new accounts appear.
+   --------------------------------------------------------------------- */
+const Signups = {
+  times:null, unsub:null,
+  start(u){
+    const mk = 'ct-counted-' + u.uid;
+    let done = false; try{ done = !!localStorage.getItem(mk); }catch(e){}
+    if (!done) FB.markSignup().then(()=>{ try{ localStorage.setItem(mk, '1'); }catch(e){} }).catch(()=>{});
+    if (this.unsub) this.unsub();
+    this.unsub = FB.watchSignups(times=>this.update(times), ()=>{ this.times = null; this.unsub = null; });   // refused = not the owner
+  },
+  update(times){
+    this.times = times.sort((a,b)=>a-b);
+    let seen = null; try{ seen = localStorage.getItem('ct-seen-signups'); }catch(e){}
+    const n = times.length;
+    if (seen != null && n > +seen){
+      const d = n - +seen, msg = `${d} new account${d>1?'s':''} on Calorie Tools (${n} total).`;
+      toast('🎉 ' + msg); notify('New accounts', msg).catch?.(()=>{});
+    }
+    try{ localStorage.setItem('ct-seen-signups', String(n)); }catch(e){}
+    if (state.view==='settings') renderSettings();
+  },
+  cardHTML(){
+    if (!this.times) return '';
+    const now = Date.now(), wk = this.times.filter(t=>now-t < 7*864e5).length, day = this.times.filter(t=>now-t < 864e5).length;
+    return `<div class="card"><h3>Accounts (only you see this)</h3>
+      <p style="font-size:28px;margin:4px 0"><b>${fmt(this.times.length)}</b> <span class="small muted">total</span></p>
+      <p class="small">${fmt(day)} new today · ${fmt(wk)} this week${this.times.length?` · newest ${esc(new Date(this.times[this.times.length-1]).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}))}`:''}</p>
+      <p class="muted small">Only counts and dates are recorded, never emails or names.</p></div>`;
+  },
+};
 /* ---------------------------------------------------------------------
    SIGN-IN GATE: the app opens to a sign-in screen. Nothing is shown or
    saved until someone signs in. Each account's log lives only under that
