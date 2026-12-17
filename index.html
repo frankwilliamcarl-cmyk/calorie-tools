@@ -8,7 +8,7 @@
 <meta name="description" content="A free, private calorie and macro tracker. Everything stays on your device.">
 <meta name="theme-color" content="#10b981">
 <!-- Privacy: this page loads nothing from the internet (no fonts, CDNs or analytics). The only outside requests are the optional 🌐 lookups you tap, which send just a search term or barcode. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov https://www.googleapis.com https://accounts.google.com; frame-src https://accounts.google.com; manifest-src 'self'; worker-src 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' blob: data:; connect-src 'self' blob: data: https://world.openfoodfacts.org https://api.nal.usda.gov https://www.googleapis.com https://accounts.google.com https://*.googleapis.com https://*.firebaseapp.com; frame-src https://accounts.google.com https://*.firebaseapp.com; manifest-src 'self'; worker-src 'self'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2310b981'/%3E%3Ccircle cx='32' cy='34' r='17' fill='none' stroke='white' stroke-width='5'/%3E%3Ccircle cx='32' cy='34' r='7' fill='white'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -760,10 +760,10 @@ const Store = {
   // Synced stores get an "updatedAt" stamp and deletions leave a tombstone, so Drive sync can merge
   // changes from several devices. {raw:true} skips this (used when applying synced/imported data).
   put(s,o,opt={}){
-    if (SYNCED.has(s) && !opt.raw){ o.updatedAt = Date.now(); if (state.deleted[s+':'+this.key(s,o)]){ delete state.deleted[s+':'+this.key(s,o)]; saveKV('deleted', state.deleted, true); } Sync.changed(); }
+    if (SYNCED.has(s) && !opt.raw){ o.updatedAt = Date.now(); if (state.deleted[s+':'+this.key(s,o)]){ delete state.deleted[s+':'+this.key(s,o)]; saveKV('deleted', state.deleted, true); } Sync.changed(); Cloud.push(s, this.key(s,o), o); }
     if (this.mem){ this.mem[s].set(this.key(s,o),o); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.put(o)); },
   del(s,k,opt={}){
-    if (SYNCED.has(s) && !opt.raw){ state.deleted[s+':'+k] = Date.now(); saveKV('deleted', state.deleted, true); Sync.changed(); }
+    if (SYNCED.has(s) && !opt.raw){ state.deleted[s+':'+k] = Date.now(); saveKV('deleted', state.deleted, true); Sync.changed(); Cloud.push(s, k, null); }
     if (this.mem){ this.mem[s].delete(k); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.delete(k)); },
   clear(s){ if (this.mem){ this.mem[s].clear(); return Promise.resolve(); } return this.tx(s,'readwrite',st=>st.clear()); },
 };
@@ -811,7 +811,7 @@ function rebuildFoods(){
   ALL_FOODS = [...state.custom.map(c=>makeFood({...c, custom:true})), ...BUILTIN];
   USAGE = {}; state.entries.forEach(e=>{ if(e.foodId) USAGE[e.foodId]=(USAGE[e.foodId]||0)+1; });
 }
-async function saveKV(key, value, quiet){ await Store.put('kv',{key, value, updatedAt:Date.now()}); if (!quiet) Sync.changed(); }
+async function saveKV(key, value, quiet){ await Store.put('kv',{key, value, updatedAt:Date.now()}); if (!quiet) Sync.changed(); if (KV_SYNC.has(key)) Cloud.push('kv', key); }
 
 /* ---------------------------------------------------------------------
    TOAST + CONFIRM (custom, so it works everywhere)
@@ -1450,7 +1450,7 @@ async function renderSettings(){
   try{ if (navigator.storage?.estimate){ const e = await quick(navigator.storage.estimate(), null); if (e) est = `Using about ${(e.usage/1048576).toFixed(1)} MB on this device.`; } }catch(e){}
   const persisted = navigator.storage?.persisted ? await quick(navigator.storage.persisted(), false) : false;
   if (state.view!=='settings') return;
-  $('#main').innerHTML = `
+  $('#main').innerHTML = `${Cloud.on() ? accountCardHTML() : ''}
     <div class="card"><h3>Daily goals</h3>
       <div class="mgrid">${[['kcal','Calories'],['p','Protein g'],['c','Carbs g'],['f','Fat g'],['fib','Fiber g']].map(([k,l])=>`<div><label>${l}</label><input type="number" inputmode="numeric" data-goal="${k}" value="${g[k]}"></div>`).join('')}</div>
       <p class="muted small" id="goalHint"></p>
@@ -1472,9 +1472,11 @@ async function renderSettings(){
       <p class="muted small">Lookups only happen when you tap a 🌐 button. Only the search words or barcode number are sent, to USDA FoodData Central and Open Food Facts. Nothing from your log is sent. Results are saved as your own foods, so they work offline afterwards.</p>
       <label class="f" for="fdcKey">USDA API key (optional; the shared demo key allows about 30 searches an hour)</label>
       <input type="text" id="fdcKey" value="${esc(state.settings.fdcKey||'')}" placeholder="Free key from api.data.gov" autocomplete="off"></div>
-    ${syncCardHTML()}
+    ${Cloud.on() ? '' : syncCardHTML()}
     <div class="card"><h3>Your data</h3>
-      <p class="small">🔒 Everything — meals, photos, weights, settings — is stored only in this browser on this device. Nothing is ever uploaded. There are no accounts, analytics or trackers. (The optional 🌐 lookups send only a search term or barcode, and the optional Drive sync uploads only encrypted data.)</p>
+      <p class="small">${Cloud.on()
+        ? '🔒 Your log is kept in this browser and, when you’re signed in, in your own private space in the app’s Firebase database so your devices stay in step. Only your account can read it. Photos never leave the device. No ads, analytics or trackers. The optional 🌐 lookups send only a search term or barcode.'
+        : '🔒 Everything — meals, photos, weights, settings — is stored only in this browser on this device. Nothing is ever uploaded. There are no accounts, analytics or trackers. (The optional 🌐 lookups send only a search term or barcode, and the optional Drive sync uploads only encrypted data.)'}</p>
       <p class="muted small">${est} ${persisted?'Storage is marked persistent.':''}</p>
       <label class="row small" style="margin:6px 0"><input type="checkbox" id="expPhotos" checked style="width:auto"> Include photos in export</label>
       <div class="row wrapr">
@@ -1493,6 +1495,7 @@ async function renderSettings(){
   $('#main').onclick = async e=>{
     const th = e.target.closest('[data-th]'); if (th){ state.settings.theme = th.dataset.th; await saveSettings(); applyTheme(); renderSettings(); return; }
     const wu = e.target.closest('[data-wu]'); if (wu){ state.settings.weightUnit = wu.dataset.wu; await saveSettings(); renderSettings(); return; }
+    if (await handleAccountClick(e)) return;
     if (await handleSyncClick(e)) return;
     const cs = e.target.closest('[data-coach]'); if (cs){ const k=cs.dataset.coach; state.settings.coach.on = k!=='off'; if (k!=='off') state.settings.coach.tone=k; await saveSettings(); renderSettings(); return; }
     if (e.target.id==='notifyOn'){ await setNotify(e.target.checked); return; }
@@ -2323,6 +2326,141 @@ function openOnlineSearch(q, onPick){
 }
 
 /* ---------------------------------------------------------------------
+   ACCOUNT LOGIN + LIVE SYNC (Firebase)
+   Sign in with Google or an email + password on each device, and every
+   change is sent to your own private space in a Firebase database
+   (users/<your id>/rows/...). Other signed-in devices get it within
+   seconds. The database rules only let a signed-in user read or write
+   their own rows. The browser copy (IndexedDB) stays the working copy,
+   so the app still works offline; changes upload when you're back online.
+   Photos stay on the device they were taken on.
+   The config below is public by design (it only names the project).
+   --------------------------------------------------------------------- */
+const FIREBASE_CONFIG = null;
+const KV_SYNC = new Set(['settings','favorites','learned']);
+const Cloud = {
+  user:null, unsub:null, q:new Map(), timer:null, applying:false, status:'', started:false, err:'',
+  on(){ return !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey); },
+  load(){
+    if (window.FB) return Promise.resolve();
+    return new Promise((res, rej)=>{ const s = document.createElement('script'); s.src = 'vendor/firebase.js';
+      s.onload = ()=>res(); s.onerror = ()=>rej(new Error('Couldn’t load the sign-in code. Check your connection.')); document.head.appendChild(s); });
+  },
+  async start(){
+    if (!this.on() || this.started) return; this.started = true;
+    try{ await this.load(); FB.init(FIREBASE_CONFIG); FB.onUser(u=>this.userChanged(u)); }
+    catch(e){ this.started = false; this.setStatus(e.message, true); }
+  },
+  setStatus(msg, isErr){ this.status = msg; this.err = isErr ? msg : ''; const el = $('#acctStatus'); if (el) el.textContent = msg; renderSyncBar(); },
+  async userChanged(u){
+    this.user = u || null; if (this.unsub){ this.unsub(); this.unsub = null; }
+    if (!u){ this.setStatus('Not signed in'); if (state.view==='settings') renderSettings(); return; }
+    this.setStatus('Syncing…');
+    try{
+      await this.firstSync();
+      this.unsub = FB.listen((rows, mine)=>{ if (!mine) this.apply(rows); }, e=>this.setStatus('Sync stopped: ' + e.message, true));
+      this.setStatus('Synced');
+    }catch(e){ this.setStatus('Sync problem: ' + (e.code==='permission-denied' ? 'the database rules block this account (check step 5 of the setup)' : e.message), true); }
+    if (state.view==='settings') renderSettings();
+  },
+  row(s, k, obj, t){ return {id: s + '~' + k, s, k: String(k), t: t || stamp(obj) || 1, d: obj==null ? null : JSON.stringify(obj)}; },
+  kvValue(key){ if (key==='settings'){ const v = structuredClone(state.settings); delete v.sync; return v; } return state[key]; },
+  async localRows(){
+    const rows = [];
+    state.entries.forEach(e=>rows.push(this.row('entries', e.id, e)));
+    state.custom.forEach(f=>rows.push(this.row('foods', f.id, f)));
+    state.weights.forEach(w=>rows.push(this.row('weights', w.date, w)));
+    for (const [key, t] of Object.entries(state.deleted)){ const i = key.indexOf(':'); rows.push(this.row(key.slice(0,i), key.slice(i+1), null, t)); }
+    for (const r of await Store.getAll('kv')) if (KV_SYNC.has(r.key)) rows.push(this.row('kv', r.key, this.kvValue(r.key), r.updatedAt || 1));
+    return rows;
+  },
+  /** On sign-in: bring down everything newer in the account, then send up everything newer here. */
+  async firstSync(){
+    const remote = await FB.all(), rmap = new Map(remote.map(r=>[r.id, r]));
+    await this.apply(remote);
+    const up = (await this.localRows()).filter(r=>{ const x = rmap.get(r.id); return !x || r.t > x.t; });
+    if (up.length) await FB.put(up);
+  },
+  /** Apply rows from the account wherever they're newer than this device's copy. */
+  async apply(rows){
+    let changed = false; this.applying = true;
+    try{
+      const kv = new Map((await Store.getAll('kv')).map(x=>[x.key, x]));
+      for (const r of rows){
+        if (SYNCED.has(r.s)){
+          const list = r.s==='entries' ? state.entries : r.s==='foods' ? state.custom : state.weights;
+          const keyOf = r.s==='weights' ? (o=>o.date) : (o=>o.id), tomb = r.s + ':' + r.k;
+          const i = list.findIndex(o=>String(keyOf(o))===r.k), localT = i>=0 ? stamp(list[i]) : (state.deleted[tomb]||0);
+          if (r.t <= localT) continue;
+          if (r.d==null){ if (i>=0){ list.splice(i,1); await Store.del(r.s, list===state.weights ? r.k : r.k, {raw:true}); } state.deleted[tomb] = r.t; }
+          else { const o = JSON.parse(r.d); o.updatedAt = r.t; if (i>=0) list[i] = o; else list.push(o); await Store.put(r.s, o, {raw:true}); delete state.deleted[tomb]; }
+          changed = true;
+        } else if (r.s==='kv' && KV_SYNC.has(r.k) && r.d!=null){
+          if (r.t <= (kv.get(r.k)?.updatedAt || 0)) continue;
+          let v = JSON.parse(r.d);
+          if (r.k==='settings'){ v = Object.assign(structuredClone(DEFAULT_SETTINGS), v, {sync: state.settings.sync}); state.settings = v; applyTheme(); }
+          else state[r.k] = v;
+          await Store.put('kv', {key:r.k, value:v, updatedAt:r.t}); changed = true;
+        }
+      }
+      if (changed){ await Store.put('kv', {key:'deleted', value:state.deleted, updatedAt:Date.now()}); rebuildFoods(); clearTimeout(this.rt); this.rt = setTimeout(()=>render(), 50); }
+    } finally { this.applying = false; }
+  },
+  /** Called by Store.put/del and saveKV for every local change. Sends it ~0.6 s later (batched). */
+  push(s, k, obj){
+    if (!this.user || this.applying) return;
+    const r = s==='kv' ? this.row('kv', k, this.kvValue(k), Date.now()) : this.row(s, k, obj, obj ? stamp(obj) : Date.now());
+    this.q.set(r.id, r); clearTimeout(this.timer);
+    this.timer = setTimeout(()=>this.flush(), 600);
+  },
+  async flush(){
+    if (!this.q.size || !this.user) return;
+    const rows = [...this.q.values()]; this.q.clear();
+    try{ await FB.put(rows); if (this.err) this.setStatus('Synced'); }
+    catch(e){ rows.forEach(r=>{ if (!this.q.has(r.id)) this.q.set(r.id, r); }); this.setStatus('Not synced yet: ' + e.message, true); clearTimeout(this.timer); this.timer = setTimeout(()=>this.flush(), 15000); }
+  },
+};
+const authErr = e=>({'auth/invalid-credential':'Wrong email or password.', 'auth/wrong-password':'Wrong email or password.', 'auth/user-not-found':'No account with that email. Tap Create account.',
+  'auth/email-already-in-use':'That email already has an account. Tap Sign in.', 'auth/weak-password':'Use at least 6 characters for the password.',
+  'auth/invalid-email':'That email doesn’t look right.', 'auth/popup-closed-by-user':'Sign-in window was closed.', 'auth/popup-blocked':'The sign-in window was blocked. Allow pop-ups, or use email and password.',
+  'auth/unauthorized-domain':'This website isn’t on the Firebase “Authorized domains” list yet (setup step 3).', 'auth/operation-not-allowed':'That sign-in method isn’t turned on in Firebase (setup step 3).',
+  'auth/network-request-failed':'No connection. Try again when you’re online.'}[e.code] || e.message);
+function accountCardHTML(){
+  if (!Cloud.on()) return `<div class="card"><h3>Account</h3><p class="small">Account login isn’t set up on this copy of the app yet.</p></div>`;
+  const u = Cloud.user;
+  return `<div class="card"><h3>Account</h3>
+    ${u ? `<p>Signed in as <b>${esc(u.email || u.displayName || 'you')}</b></p>
+      <p class="small" id="acctStatus">${esc(Cloud.status)}</p>
+      <p class="muted small">Everything you log here appears on your other signed-in devices within a few seconds. Photos stay on the device they were taken on.</p>
+      <div class="row wrapr"><button class="btn" data-action="acctOut">Sign out</button></div>`
+    : `<p class="small">Sign in with the same account on your phone and computer and they stay in step automatically. What’s already on this device is added to your account.</p>
+      <button class="btn primary" style="width:100%;padding:14px" data-action="acctGoogle">Sign in with Google</button>
+      <div class="muted small" style="text-align:center;margin:10px 0">or use an email and password</div>
+      <input type="email" id="acctEmail" placeholder="Email" autocomplete="username">
+      <input type="password" id="acctPass" placeholder="Password (6+ characters)" autocomplete="current-password" style="margin-top:8px">
+      <div class="row wrapr" style="margin-top:8px"><button class="btn primary" data-action="acctIn">Sign in</button><button class="btn" data-action="acctUp">Create account</button><button class="btn" data-action="acctReset">Forgot password</button></div>
+      <p class="small" id="acctStatus">${esc(Cloud.err || '')}</p>`}
+  </div>`;
+}
+async function handleAccountClick(e){
+  const a = e.target.closest('[data-action]')?.dataset.action; if (!a || !a.startsWith('acct')) return false;
+  const st = m=>{ const el = $('#acctStatus'); if (el) el.textContent = m; };
+  try{
+    if (!window.FB) await Cloud.start();
+    if (a==='acctGoogle'){ st('Opening Google…'); await FB.google(); }
+    if (a==='acctIn' || a==='acctUp'){
+      const em = $('#acctEmail').value.trim(), pw = $('#acctPass').value;
+      if (!em || !pw) { st('Enter your email and a password.'); return true; }
+      st(a==='acctIn' ? 'Signing in…' : 'Creating your account…');
+      await (a==='acctIn' ? FB.emailIn(em, pw) : FB.emailUp(em, pw));
+    }
+    if (a==='acctReset'){ const em = $('#acctEmail').value.trim(); if (!em){ st('Type your email first.'); return true; } await FB.reset(em); st('Password reset email sent.'); }
+    if (a==='acctOut'){ if (!(await ask('Sign out?', 'Your log stays on this device. Changes here won’t reach your other devices until you sign in again.', 'Sign out'))) return true; await FB.out(); renderSettings(); }
+  }catch(err){ st(authErr(err)); }
+  return true;
+}
+
+/* ---------------------------------------------------------------------
    ENCRYPTED GOOGLE DRIVE SYNC (optional)
    • Your data is encrypted ON THIS DEVICE with AES-256-GCM, using a key made
      from your passphrase (PBKDF2-SHA-256, 310,000 rounds). Google only ever
@@ -2342,7 +2480,7 @@ const Sync = {
   token:null, tokenExp:0, busy:false, timer:null, gisLoaded:null, tc:null, waiters:[], again:false,
   clientId(){ return (state.settings.sync?.clientId || GOOGLE_CLIENT_ID || '').trim(); },
   pass(){ try{ return sessionStorage.getItem('ct-pass') || localStorage.getItem('ct-pass') || ''; }catch(e){ return ''; } },
-  enabled(){ return !!state.settings.sync?.on; },
+  enabled(){ return !Cloud.on() && !!state.settings.sync?.on; },
   ready(){ return this.enabled() && !!this.pass() && !!this.clientId(); },
   hasToken(){ return this.token && Date.now() < this.tokenExp - 60000; },
   status(msg){ state.syncStatus = msg; const el = $('#syncStatus'); if (el) el.textContent = msg; renderSyncBar(); },
@@ -2435,6 +2573,12 @@ const Sync = {
 /** Small cloud status bar under the daily summary. Shows only when sync needs a tap. */
 function renderSyncBar(){
   const el = $('#syncBar'); if (!el) return;
+  if (Cloud.on()){
+    const out = Cloud.started && !Cloud.user && Cloud.status==='Not signed in';
+    el.hidden = !(out || Cloud.err);
+    el.innerHTML = out ? '👤 Sign in to keep your phone and computer in sync. <b>Tap here</b>' : Cloud.err ? `☁️ ${esc(Cloud.err)}. <b>Tap for details</b>` : '';
+    return;
+  }
   const need = Sync.ready() && !Sync.hasToken() && !Sync.busy;
   const err = /^Not synced/.test(state.syncStatus||'');
   el.hidden = !(need || err);
@@ -2442,7 +2586,7 @@ function renderSyncBar(){
 }
 // Every save / add / delete tap: renew Google sign-in if needed (needs the tap), then sync.
 document.addEventListener('click', e=>{
-  if (e.target.closest('#syncBar')){ Sync.run(true); return; }
+  if (e.target.closest('#syncBar')){ if (Cloud.on()){ state.view='settings'; render(); setTimeout(()=>$('[data-action="acctGoogle"],#acctStatus')?.scrollIntoView({block:'center'}), 50); } else Sync.run(true); return; }
   if (e.target.closest('[data-action="saveLog"],[data-action="quickAdd"],[data-action="addWeight"],[data-action="delWeight"],[data-x="save"],[data-x="add"],[data-x="del"],[data-x="dup"],[data-x="unfav"],[data-x="fav"]')) Sync.kick();
 }, true);
 
@@ -2642,6 +2786,7 @@ async function cleanupOrphanPhotos(){
   cleanupOrphanPhotos().catch(()=>{});
   checkReminders();
   // Drive sync: sync as soon as the app opens or comes back to the screen.
+  Cloud.start();
   Sync.loadToken();
   if (Sync.ready()){ Sync.loadGIS().catch(()=>{}); if (Sync.hasToken()) Sync.run(); }
   renderSyncBar();
