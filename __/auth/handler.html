@@ -10,6 +10,13 @@ var POST_BODY = '{{POST_BODY}}';
 fireauth.oauthhelper.widget.initialize();
 </script>
 </head>
-<body>
+<body style="background:#f6f1e7;font:16px system-ui,sans-serif;color:#222;text-align:center;padding:40px 20px">
+<p>Signing you in&hellip;</p>
+<div id="ctSlow" style="display:none;max-width:420px;margin:0 auto">
+<p>This is taking longer than it should.</p>
+<p><a href="/" style="display:inline-block;padding:12px 22px;border:2px solid #222;border-radius:12px;background:#ffd400;color:#222;text-decoration:none;font-weight:bold">Back to Calorie Tools</a></p>
+<p style="font-size:14px;opacity:.7">Then try again, or sign in with email and password instead.</p>
+</div>
+<script>setTimeout(function(){ var d = document.getElementById('ctSlow'); if (d) d.style.display = 'block'; }, 12000);</script>
 </body>
 </html>

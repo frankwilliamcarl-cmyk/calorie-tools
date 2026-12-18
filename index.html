@@ -2828,7 +2828,9 @@ function openOnlineSearch(q, onPick){
    --------------------------------------------------------------------- */
 // On calorietools.net the Google sign-in page is served from this same site (/__/auth/), so phones
 // that block cross-site storage (Safari, in-app browsers) don't end up on a blank page.
-const SELF_AUTH = /^(www\.)?calorietools\.net$/.test(location.hostname);
+// Computers keep Google's own pop-up (firebaseapp.com), which is the most reliable there.
+const SELF_AUTH = /^(www\.)?calorietools\.net$/.test(location.hostname)
+  && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)));
 const FIREBASE_CONFIG = {apiKey:'AIzaSyCSYBw306zmkOo6Ltq_Ktx_1NZwZSZt0Io', authDomain: SELF_AUTH ? location.hostname : 'calorie-tools-94e6b.firebaseapp.com',
   projectId:'calorie-tools-94e6b', storageBucket:'calorie-tools-94e6b.firebasestorage.app', messagingSenderId:'17274088069', appId:'1:17274088069:web:b1451341c599c5b4cd17ec'};
 const KV_SYNC = new Set(['settings','favorites','learned']);
